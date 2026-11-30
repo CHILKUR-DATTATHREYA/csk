@@ -75,6 +75,15 @@
       "role": "customer",
       "phone": "7981785948",
       "address": "HYD"
+    },
+    {
+      "id": "u-5adf096e",
+      "email": "testgoogle@gmail.com",
+      "passwordHash": "$2a$10$NPdQ8G108zpQ3M7.WEPeOuTbay09lad2LSc6vw/4jS3dEqsDQ7RmO",
+      "name": "Testgoogle",
+      "role": "customer",
+      "phone": "9876543211",
+      "address": "wergfdx"
     }
   ],
   "requests": [

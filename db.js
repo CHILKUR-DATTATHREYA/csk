@@ -9,6 +9,7 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const https = require('https');
 
@@ -18,9 +19,11 @@ let dirty = false;
 
 /**
  * Resolves the absolute path to the database file.
+ * Uses PERSISTENT_DIR if configured, /tmp on Vercel (since bundle dir is read-only),
+ * or __dirname locally.
  */
 function getDbPath() {
-  const dir = process.env.PERSISTENT_DIR || __dirname;
+  const dir = process.env.PERSISTENT_DIR || (process.env.VERCEL ? os.tmpdir() : __dirname);
   // If a custom directory is specified, ensure it exists
   if (dir !== __dirname && !fs.existsSync(dir)) {
     try {
@@ -45,15 +48,15 @@ function ensureStructure(data) {
   if (!Array.isArray(data.updates))   data.updates   = [];
   if (!Array.isArray(data.auditLogs)) data.auditLogs = [];
 
-  // Self-heal: Force admin password to 'csk123' if it's set to anything else
+  // Self-heal: Ensure admin has a passwordHash if missing (without overwriting intentional password changes)
   const admin = data.users.find(u => u.email === 'cskelectronicservices@gmail.com');
-  if (admin && admin.plainPassword !== 'csk123') {
+  if (admin && !admin.passwordHash) {
     const bcrypt = require('bcryptjs');
     const salt = bcrypt.genSaltSync(10);
     admin.passwordHash = bcrypt.hashSync('csk123', salt);
     admin.plainPassword = 'csk123';
-    dirty = true; // Mark dirty so it gets written to disk immediately
-    console.log('🔄 [DB SELF-HEAL] Admin password updated to csk123 in persistent database.');
+    dirty = true;
+    console.log('🔄 [DB SELF-HEAL] Admin password initialized in database.');
   }
 
   // Self-heal: Clean up database if outdated test user 'chilkurkumar1437@gmail.com' exists
@@ -153,23 +156,34 @@ function initDb() {
 const EXTENDSCLASS_BIN = 'https://extendsclass.com/api/json-storage/bin/cadceef';
 
 /**
- * Pulls the latest database from the cloud.
+ * Pulls the latest database from the cloud (skipped when LOCAL_DB_ONLY=true/1).
  */
 async function pullLatest() {
   initDb();
+  if (process.env.LOCAL_DB_ONLY === 'true' || process.env.LOCAL_DB_ONLY === '1') {
+    return getData();
+  }
   const targetPath = getDbPath();
   return new Promise((resolve) => {
-    https.get(EXTENDSCLASS_BIN, res => {
+    const req = https.get(EXTENDSCLASS_BIN, { timeout: 5000 }, res => {
       let body = '';
       res.on('data', chunk => body += chunk);
       res.on('end', () => {
+        if (res.statusCode !== 200) {
+          console.error('Cloud DB pull returned status:', res.statusCode);
+          return resolve(mem);
+        }
         try {
           const parsed = JSON.parse(body);
           const valid = ensureStructure(parsed);
           if (valid) {
-            fs.writeFileSync(targetPath, JSON.stringify(valid, null, 2), 'utf8');
             mem = valid;
             dirty = false;
+            try {
+              fs.writeFileSync(targetPath, JSON.stringify(valid, null, 2), 'utf8');
+            } catch (writeErr) {
+              console.warn('Could not cache pulled DB to disk:', writeErr.message);
+            }
             resolve(mem);
           } else {
             resolve(mem);
@@ -178,7 +192,11 @@ async function pullLatest() {
           resolve(mem);
         }
       });
-    }).on('error', err => {
+    });
+    req.on('timeout', () => {
+      req.destroy(new Error('Cloud DB pull timed out'));
+    });
+    req.on('error', err => {
       console.error('Failed to pull from cloud database, using local file:', err.message);
       resolve(mem);
     });
@@ -193,15 +211,20 @@ async function pushLatest() {
     const targetPath = getDbPath();
     try {
       fs.writeFileSync(targetPath, JSON.stringify(mem, null, 2), 'utf8');
-      dirty = false;
     } catch (err) {
       console.error('Error writing database to disk:', err.message);
+    }
+
+    if (process.env.LOCAL_DB_ONLY === 'true' || process.env.LOCAL_DB_ONLY === '1') {
+      dirty = false;
+      return mem;
     }
 
     return new Promise((resolve) => {
       const payload = JSON.stringify(mem);
       const req = https.request(EXTENDSCLASS_BIN, {
         method: 'PUT',
+        timeout: 5000,
         headers: {
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(payload)
@@ -209,13 +232,17 @@ async function pushLatest() {
       }, res => {
         res.on('data', () => {});
         res.on('end', () => {
-          if (res.statusCode === 200) {
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            dirty = false;
             console.log('✅ Cloud DB push successful.');
           } else {
             console.error('❌ Cloud DB push failed:', res.statusCode);
           }
           resolve(mem);
         });
+      });
+      req.on('timeout', () => {
+        req.destroy(new Error('Cloud DB push timed out'));
       });
       req.on('error', err => {
         console.error('Cloud DB push socket error:', err.message);
@@ -246,7 +273,8 @@ function getData() {
 }
 
 /**
- * Updates the database cache and immediately writes to disk.
+ * Updates the database cache, writes to disk if writable, and keeps dirty=true
+ * so the API response middleware pushes the change to cloud storage.
  */
 function saveData(data) {
   mem = ensureStructure(data) || data;
@@ -254,7 +282,6 @@ function saveData(data) {
   const targetPath = getDbPath();
   try {
     fs.writeFileSync(targetPath, JSON.stringify(mem, null, 2), 'utf8');
-    dirty = false;
   } catch (err) {
     console.error('Error writing database to disk:', err.message);
   }
