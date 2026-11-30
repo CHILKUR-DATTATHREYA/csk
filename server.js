@@ -39,6 +39,22 @@ const clientConfigPath = path.join(__dirname, 'public', 'firebase-config.json');
 let firebaseAdmin = null;
 let firebaseAuth = null;
 let useFirebase = false;
+let firebaseInitError = null;
+
+function parseJsonEnv(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  let str = raw.trim();
+  if ((str.startsWith("'") && str.endsWith("'")) || (str.startsWith('"') && str.endsWith('"'))) {
+    const inner = str.slice(1, -1).trim();
+    if (inner.startsWith('{')) str = inner;
+  }
+  try {
+    return JSON.parse(str);
+  } catch (e) {
+    const sanitized = str.replace(/\r?\n/g, '\\n');
+    return JSON.parse(sanitized);
+  }
+}
 
 const hasServiceAccount = fs.existsSync(serviceAccountPath) || process.env.FIREBASE_SERVICE_ACCOUNT;
 const hasClientConfig = fs.existsSync(clientConfigPath) || process.env.FIREBASE_CONFIG;
@@ -48,13 +64,15 @@ if (fs.existsSync(clientConfigPath)) {
   try {
     parsedClientConfig = JSON.parse(fs.readFileSync(clientConfigPath, 'utf8'));
   } catch (err) {
-    console.error('❌ [FIREBASE] Invalid public/firebase-config.json:', err.message);
+    firebaseInitError = 'Invalid public/firebase-config.json: ' + err.message;
+    console.error('❌ [FIREBASE]', firebaseInitError);
   }
 } else if (process.env.FIREBASE_CONFIG) {
   try {
-    parsedClientConfig = JSON.parse(process.env.FIREBASE_CONFIG);
+    parsedClientConfig = parseJsonEnv(process.env.FIREBASE_CONFIG);
   } catch (err) {
-    console.error('❌ [FIREBASE] Invalid FIREBASE_CONFIG env variable:', err.message);
+    firebaseInitError = 'Invalid FIREBASE_CONFIG env variable: ' + err.message;
+    console.error('❌ [FIREBASE]', firebaseInitError);
   }
 }
 
@@ -67,16 +85,23 @@ if (hasServiceAccount && parsedClientConfig) {
     if (fs.existsSync(serviceAccountPath)) {
       serviceAccount = require('./firebase-service-account.json');
     } else {
-      serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+      serviceAccount = parseJsonEnv(process.env.FIREBASE_SERVICE_ACCOUNT);
     }
 
-    const appInstance = firebaseAdmin.initializeApp({
-      credential: firebaseAdmin.cert(serviceAccount)
-    });
+    if (serviceAccount && typeof serviceAccount.private_key === 'string') {
+      serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
+    }
+
+    const appInstance = (firebaseAdmin.apps && firebaseAdmin.apps.length > 0)
+      ? firebaseAdmin.app()
+      : firebaseAdmin.initializeApp({
+          credential: firebaseAdmin.cert(serviceAccount)
+        });
     firebaseAuth = getAuth(appInstance);
     useFirebase = true;
     console.log('🔥 [FIREBASE] Successfully initialized and activated Firebase Auth verification mode.');
   } catch (err) {
+    firebaseInitError = err.message;
     console.error('❌ [FIREBASE] Error initializing firebase-admin SDK:', err.message);
   }
 } else {
@@ -272,6 +297,7 @@ app.get('/api/auth/status', (req, res) => {
     useFirebase,
     firebaseAuthInitialized: !!firebaseAuth,
     firebaseAdminInitialized: !!firebaseAdmin,
+    firebaseInitError,
     hasServiceAccountEnv: !!process.env.FIREBASE_SERVICE_ACCOUNT,
     hasClientConfigEnv: !!process.env.FIREBASE_CONFIG,
     hasServiceAccountFile: fs.existsSync(serviceAccountPath),
