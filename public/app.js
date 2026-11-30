@@ -13,30 +13,41 @@ let googlePendingEmail = null;
 let googlePendingName = null;
 let registrationVerificationToken = null;
 
-// Firebase Client SDK Configuration (Auto-detects credentials file)
+// Base URL for API (same-origin /api works across localhost, Vercel, and Railway)
+const API_BASE = '/api';
+
+// Firebase Client SDK Configuration (Auto-detects server config via /api/firebase-config)
 let firebaseAuthActive = false;
 let auth = null;
 
-fetch('/firebase-config.json')
+const firebaseInitPromise = fetch(`${API_BASE}/firebase-config`)
   .then(res => {
     if (res.ok) return res.json();
     throw new Error('Not configured');
   })
-  .then(config => {
-    firebase.initializeApp(config);
-    auth = firebase.auth();
-    firebaseAuthActive = true;
-    console.log('🔥 [FIREBASE] Client SDK successfully initialized and active.');
+  .then(async config => {
+    if (typeof firebase !== 'undefined' && config && config.apiKey) {
+      firebase.initializeApp(config);
+      auth = firebase.auth();
+      firebaseAuthActive = true;
+      console.log('🔥 [FIREBASE] Client SDK successfully initialized and active.');
+
+      // Complete sign-in if returning from a Google OAuth redirect fallback
+      try {
+        const redirectResult = await auth.getRedirectResult();
+        if (redirectResult && redirectResult.user) {
+          await processGoogleFirebaseUser(redirectResult.user);
+        }
+      } catch (redirectErr) {
+        console.error('Firebase redirect sign-in error:', redirectErr);
+        showToast(redirectErr.message || 'Google Sign-In redirect failed', 'danger');
+      }
+    }
   })
   .catch(() => {
     firebaseAuthActive = false;
     console.log('🔐 [AUTH] Client running in local JWT mode.');
   });
-
-// Base URL for API (points to persistent Railway backend in production, and relative path locally)
-const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-  ? '/api'
-  : 'https://cskelectronicservices.up.railway.app/api';
 
 // Intro Screen Timer
 window.addEventListener('DOMContentLoaded', () => {
@@ -251,37 +262,67 @@ function updateSidebar(role) {
 }
 
 // API CALL WRAPPER
-async function apiCall(endpoint, method = 'GET', body = null, customToken = null, suppressToast = false) {
+async function apiCall(endpoint, method = 'GET', body = null, customToken = null, suppressToast = false, isRetry = false) {
   const headers = {
     'Content-Type': 'application/json'
   };
-  
+
   const activeToken = customToken || token;
   if (activeToken) {
     headers['Authorization'] = `Bearer ${activeToken}`;
   }
-  
+
   const config = {
     method,
     headers
   };
-  
+
   if (body) {
     config.body = JSON.stringify(body);
   }
-  
+
   try {
     const response = await fetch(`${API_BASE}${endpoint}`, config);
-    const data = await response.json();
-    
+    const rawText = await response.text();
+    let data = {};
+    if (rawText) {
+      try {
+        data = JSON.parse(rawText);
+      } catch (parseErr) {
+        data = { error: response.ok ? 'Invalid server response' : `Server error (${response.status})` };
+      }
+    }
+
     if (!response.ok) {
-      // Only auto-logout on 401 (expired/invalid token), not 403 (role/permission denied)
-      if (response.status === 401) {
+      // Refresh expired Firebase ID token once before logging out
+      if (
+        response.status === 401 &&
+        !isRetry &&
+        !customToken &&
+        token &&
+        firebaseAuthActive &&
+        auth &&
+        auth.currentUser
+      ) {
+        try {
+          const freshToken = await auth.currentUser.getIdToken(true);
+          token = freshToken;
+          localStorage.setItem('csk_token', freshToken);
+          return await apiCall(endpoint, method, body, freshToken, suppressToast, true);
+        } catch (refreshErr) {
+          // Fall through to logout
+        }
+      }
+
+      if (response.status === 401 && token && !endpoint.startsWith('/auth/login') && !endpoint.startsWith('/auth/register')) {
         logout();
       }
-      throw new Error(data.error || 'Something went wrong');
+
+      const err = new Error(data.error || `Request failed (${response.status})`);
+      err.status = response.status;
+      throw err;
     }
-    
+
     return data;
   } catch (error) {
     if (!suppressToast) {
@@ -311,95 +352,80 @@ function switchAuthTab(type) {
   }
 }
 
+// Shared helper to finalize an authenticated session and transition to dashboard
+function completeLoginSession(res, welcomeMessage) {
+  token = res.token;
+  currentUser = res.user;
+
+  localStorage.setItem('csk_token', token);
+  localStorage.setItem('csk_user', JSON.stringify(currentUser));
+
+  closeModal('modal-auth');
+  const overlay = document.getElementById('login-transition-overlay');
+  if (overlay) {
+    overlay.classList.add('active');
+  }
+
+  setupHeader();
+  connectSSE();
+
+  setTimeout(() => {
+    showToast(welcomeMessage || `Welcome back, ${currentUser.name}!`, 'success');
+    if (overlay) {
+      overlay.classList.remove('active');
+    }
+    setTimeout(() => {
+      routeToDashboard();
+    }, 500);
+  }, 2200);
+}
+
 // Login Submit
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = document.getElementById('login-email').value.trim();
   const password = document.getElementById('login-password').value.trim();
-  
+
+  await firebaseInitPromise;
+
   try {
     let res;
+    let idToken = null;
+
     if (firebaseAuthActive && auth) {
-      // 1. Sign in with Firebase Auth client
-      let userCredential;
       try {
-        userCredential = await auth.signInWithEmailAndPassword(email, password);
+        const userCredential = await auth.signInWithEmailAndPassword(email, password);
+        idToken = await userCredential.user.getIdToken();
       } catch (fbErr) {
-        if (fbErr.code === 'auth/user-not-found' || fbErr.code === 'auth/invalid-credential') {
-          // Note: In newer Firebase versions, invalid-credential is used for safety,
-          // but we still want to fall back or redirect if they don't have an account.
-          // To be safe, if we fail to log in and they want to register, they are redirected.
-          // We can check if it says user-not-found specifically:
-          if (fbErr.code === 'auth/user-not-found') {
-            showToast('This email is not registered! Redirecting to signup...', 'warning');
-            switchAuthTab('register');
-            document.getElementById('reg-email').value = email;
-            return;
-          }
+        // Seeded/local users (or accounts created before Firebase was enabled) may not exist in Firebase Auth yet,
+        // or Firebase may return auth/invalid-credential when user is not in Firebase Auth.
+        if (
+          fbErr.code !== 'auth/user-not-found' &&
+          fbErr.code !== 'auth/invalid-credential' &&
+          fbErr.code !== 'auth/wrong-password'
+        ) {
+          showToast(fbErr.message, 'danger');
+          return;
         }
-        showToast(fbErr.message, 'danger');
-        return;
-      }
-      // 2. Fetch Firebase ID Token
-      const idToken = await userCredential.user.getIdToken();
-      // 3. Exchange ID Token for User Profile from CSK Backend
-      try {
-        res = await apiCall('/auth/login', 'POST', { email, password }, idToken, true);
-      } catch (backendErr) {
-        if (backendErr.message && backendErr.message.toLowerCase().includes('not registered')) {
-          showToast('This email is not registered! Redirecting to signup...', 'warning');
-          switchAuthTab('register');
-          document.getElementById('reg-email').value = email;
-        } else {
-          showToast(backendErr.message, 'danger');
-        }
-        return;
-      }
-    } else {
-      // Fallback local password login
-      try {
-        res = await apiCall('/auth/login', 'POST', { email, password }, null, true);
-      } catch (backendErr) {
-        if (backendErr.message && backendErr.message.toLowerCase().includes('not registered')) {
-          showToast('This email is not registered! Redirecting to signup...', 'warning');
-          switchAuthTab('register');
-          document.getElementById('reg-email').value = email;
-        } else {
-          showToast(backendErr.message, 'danger');
-        }
-        return;
       }
     }
 
-    token = res.token;
-    currentUser = res.user;
-    
-    localStorage.setItem('csk_token', token);
-    localStorage.setItem('csk_user', JSON.stringify(currentUser));
-    
-    // Trigger login transition overlay with logo animation
-    const overlay = document.getElementById('login-transition-overlay');
-    if (overlay) {
-      overlay.classList.add('active');
-    }
-    
-    setupHeader();
-    connectSSE();
-    closeModal('modal-auth');
-    
-    setTimeout(() => {
-      showToast(`Welcome back, ${currentUser.name}!`, 'success');
-      
-      if (overlay) {
-        overlay.classList.remove('active');
+    try {
+      res = await apiCall('/auth/login', 'POST', { email, password }, idToken, true);
+    } catch (backendErr) {
+      if (backendErr.status === 404 || (backendErr.message && backendErr.message.toLowerCase().includes('not registered'))) {
+        showToast('This email is not registered! Redirecting to signup...', 'warning');
+        switchAuthTab('register');
+        document.getElementById('reg-email').value = email;
+      } else {
+        showToast(backendErr.message, 'danger');
       }
-      
-      setTimeout(() => {
-        routeToDashboard();
-      }, 500); // wait for opacity fade transition
-    }, 2200);
+      return;
+    }
+
+    completeLoginSession(res, `Welcome back, ${res.user.name}!`);
   } catch (err) {
-    // Handled in catch blocks above
+    // Handled above
   }
 });
 
@@ -492,151 +518,116 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
   const address = document.getElementById('reg-address').value.trim();
   const password = document.getElementById('reg-password').value.trim();
   const code = document.getElementById('reg-otp').value.trim();
-  
+
   if (!code || code.length !== 6) {
     return showToast('Please enter the 6-digit verification code', 'warning');
   }
-  
+
+  if (!registrationVerificationToken) {
+    return showToast('Verification session missing. Please request a new code.', 'warning');
+  }
+
   const btn = document.getElementById('reg-verify-btn');
   const origText = btn.innerText;
   btn.innerText = 'Verifying & Registering...';
   btn.disabled = true;
-  
+
   try {
-    if (firebaseAuthActive && auth) {
-      // 1. Create user in Firebase Auth
-      let userCredential;
-      try {
-        userCredential = await auth.createUserWithEmailAndPassword(email, password);
-      } catch (fbErr) {
-        if (fbErr.code === 'auth/email-already-in-use') {
-          showToast('You already have an account! Redirecting to login...', 'warning');
-          switchAuthTab('login');
-          document.getElementById('login-email').value = email;
-        } else {
-          showToast(fbErr.message, 'danger');
-        }
-        btn.innerText = origText;
-        btn.disabled = false;
-        return;
-      }
-      
-      // 2. Register metadata on CSK Backend
-      try {
-        await apiCall('/auth/register', 'POST', { name, email, phone, address, password, code, verificationToken: registrationVerificationToken, isGoogle: false }, null, true);
-      } catch (backendErr) {
-        // Clean up Firebase user if metadata registration fails
-        if (userCredential && userCredential.user) {
-          try {
-            await userCredential.user.delete();
-          } catch (deleteErr) {
-            console.error('Error cleaning up Firebase user:', deleteErr);
-          }
-        }
-        if (backendErr.message && backendErr.message.toLowerCase().includes('already registered')) {
-          showToast('You already have an account! Redirecting to login...', 'warning');
-          switchAuthTab('login');
-          document.getElementById('login-email').value = email;
-        } else {
-          showToast(backendErr.message, 'danger');
-        }
-        btn.innerText = origText;
-        btn.disabled = false;
-        return;
-      }
-    } else {
-      // Fallback local password register
-      try {
-        await apiCall('/auth/register', 'POST', { name, email, phone, address, password, code, verificationToken: registrationVerificationToken, isGoogle: false }, null, true);
-      } catch (err) {
-        if (err.message && err.message.toLowerCase().includes('already registered')) {
-          showToast('You already have an account! Redirecting to login...', 'warning');
-          switchAuthTab('login');
-          document.getElementById('login-email').value = email;
-        } else {
-          showToast(err.message, 'danger');
-        }
-        return;
-      }
-    }
-    
+    await firebaseInitPromise;
+    await apiCall(
+      '/auth/register',
+      'POST',
+      {
+        name,
+        email,
+        phone,
+        address,
+        password,
+        code,
+        verificationToken: registrationVerificationToken,
+        isGoogle: false
+      },
+      null,
+      true
+    );
+
+    registrationVerificationToken = null;
     showToast('Registration successful! Please login.', 'success');
-    
+
     // Reset forms and view steps
     document.getElementById('register-form').reset();
     document.getElementById('register-step-details').style.display = 'block';
     document.getElementById('register-step-otp').style.display = 'none';
-    
+
     switchAuthTab('login');
     document.getElementById('login-email').value = email;
   } catch (err) {
-    // Handled in apiCall / above
+    if (err.message && err.message.toLowerCase().includes('already registered')) {
+      showToast('You already have an account! Redirecting to login...', 'warning');
+      switchAuthTab('login');
+      document.getElementById('login-email').value = email;
+    } else {
+      showToast(err.message || 'Registration failed', 'danger');
+    }
   } finally {
     btn.innerText = origText;
     btn.disabled = false;
   }
 });
 
+async function processGoogleFirebaseUser(googleUser) {
+  const idToken = await googleUser.getIdToken();
+  try {
+    const res = await apiCall('/auth/login', 'POST', {}, idToken, true);
+    completeLoginSession(res, `Welcome back, ${res.user.name}!`);
+  } catch (backendErr) {
+    if (backendErr.status === 404 || (backendErr.message && backendErr.message.toLowerCase().includes('not registered'))) {
+      googlePendingToken = idToken;
+      googlePendingEmail = googleUser.email;
+      googlePendingName = googleUser.displayName || googleUser.email;
+      openModal('modal-auth');
+      showGoogleRegistration();
+    } else {
+      showToast(backendErr.message, 'danger');
+    }
+  }
+}
+
 // Google Authentication UI and Click Helpers
 async function handleGoogleSignIn() {
-  if (firebaseAuthActive && auth) {
-    const provider = new firebase.auth.GoogleAuthProvider();
-    const btn = document.getElementById('google-signin-btn');
-    const origText = btn.innerHTML;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Connecting...';
-    btn.disabled = true;
-    
-    try {
-      const userCredential = await auth.signInWithPopup(provider);
-      const googleUser = userCredential.user;
-      const idToken = await googleUser.getIdToken();
-      
-      // Exchange token with backend
-      try {
-        const res = await apiCall('/auth/login', 'POST', {}, idToken, true);
-        
-        token = res.token;
-        currentUser = res.user;
-        
-        localStorage.setItem('csk_token', token);
-        localStorage.setItem('csk_user', JSON.stringify(currentUser));
-        
-        // Success flow
-        closeModal('modal-auth');
-        const overlay = document.getElementById('login-transition-overlay');
-        if (overlay) overlay.classList.add('active');
-        setupHeader();
-        connectSSE();
-        
-        setTimeout(() => {
-          showToast(`Welcome back, ${currentUser.name}!`, 'success');
-          if (overlay) overlay.classList.remove('active');
-          setTimeout(() => { routeToDashboard(); }, 500);
-        }, 2200);
-        
-      } catch (backendErr) {
-        if (backendErr.status === 404 || (backendErr.message && backendErr.message.toLowerCase().includes('not registered'))) {
-          // Open registration form for google auth
-          googlePendingToken = idToken;
-          googlePendingEmail = googleUser.email;
-          googlePendingName = googleUser.displayName || googleUser.email;
-          
-          showGoogleRegistration();
-        } else {
-          showToast(backendErr.message, 'danger');
-        }
-      }
-    } catch (fbErr) {
+  await firebaseInitPromise;
+
+  if (!firebaseAuthActive || !auth) {
+    showToast('Google Sign-In requires Firebase credentials to be configured on the server.', 'warning');
+    return;
+  }
+
+  const provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  const btn = document.getElementById('google-signin-btn');
+  const origText = btn.innerHTML;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Connecting...';
+  btn.disabled = true;
+
+  try {
+    const userCredential = await auth.signInWithPopup(provider);
+    await processGoogleFirebaseUser(userCredential.user);
+  } catch (fbErr) {
+    if (fbErr.code === 'auth/popup-blocked') {
+      showToast('Popup blocked by browser. Redirecting to Google Sign-In...', 'info');
+      await auth.signInWithRedirect(provider);
+      return;
+    }
+    if (fbErr.code === 'auth/popup-closed-by-user' || fbErr.code === 'auth/cancelled-popup-request') {
+      showToast('Google Sign-In was cancelled.', 'info');
+    } else {
       console.error(fbErr);
       showToast(fbErr.message || 'Google Authentication failed', 'danger');
-    } finally {
-      btn.innerHTML = origText;
-      btn.disabled = false;
     }
-  } else {
-    // Simulated Google login for testing without Firebase setup
-    showToast('Firebase is not active. Starting simulated Google sign-in...', 'info');
-    simulateGoogleSignIn();
+  } finally {
+    btn.innerHTML = origText;
+    btn.disabled = false;
   }
 }
 
@@ -644,15 +635,15 @@ function showGoogleRegistration() {
   // Hide all tabs
   const authTabs = document.querySelector('.auth-tabs');
   if (authTabs) authTabs.style.display = 'none';
-  
+
   // Hide all forms
   document.getElementById('login-form').style.display = 'none';
   document.getElementById('register-form').style.display = 'none';
   document.getElementById('forgot-password-form').style.display = 'none';
-  
+
   const aboutUs = document.getElementById('about-us-container');
   if (aboutUs) aboutUs.style.display = 'none';
-  
+
   // Show Google register form
   document.getElementById('google-register-form').style.display = 'block';
   document.getElementById('google-reg-name-display').innerText = googlePendingName;
@@ -665,7 +656,11 @@ function cancelGoogleRegister(e) {
   googlePendingToken = null;
   googlePendingEmail = null;
   googlePendingName = null;
-  
+
+  if (firebaseAuthActive && auth) {
+    auth.signOut().catch(() => {});
+  }
+
   document.getElementById('google-register-form').style.display = 'none';
   const authTabs = document.querySelector('.auth-tabs');
   if (authTabs) authTabs.style.display = 'flex';
@@ -676,134 +671,47 @@ async function handleGoogleRegisterSubmit(e) {
   e.preventDefault();
   const phone = document.getElementById('google-reg-phone').value.trim();
   const address = document.getElementById('google-reg-address').value.trim();
-  
+
   if (!validatePhoneNumber(phone)) {
     return showToast('Phone number must be exactly 10 digits', 'warning');
   }
-  
+
   const btn = document.querySelector('#google-register-form button[type="submit"]');
   const origText = btn.innerText;
   btn.innerText = 'Completing Registration...';
   btn.disabled = true;
-  
+
   try {
-    if (firebaseAuthActive && auth) {
-      // Real firebase register
-      await apiCall('/auth/register', 'POST', {
-        name: googlePendingName,
-        email: googlePendingEmail,
-        phone,
-        address,
-        isGoogle: true
-      }, null, true);
-      
-      showToast('Registration successful! Logging in...', 'success');
-      
-      // Auto login after google registration
-      const res = await apiCall('/auth/login', 'POST', {}, googlePendingToken, true);
-      token = res.token;
-      currentUser = res.user;
-      
-      localStorage.setItem('csk_token', token);
-      localStorage.setItem('csk_user', JSON.stringify(currentUser));
-      
-      closeModal('modal-auth');
-      const overlay = document.getElementById('login-transition-overlay');
-      if (overlay) overlay.classList.add('active');
-      setupHeader();
-      connectSSE();
-      
-      setTimeout(() => {
-        showToast(`Welcome, ${currentUser.name}!`, 'success');
-        if (overlay) overlay.classList.remove('active');
-        setTimeout(() => { routeToDashboard(); }, 500);
-      }, 2200);
-    } else {
-      // Simulated Google Register
-      await apiCall('/auth/register', 'POST', {
-        name: googlePendingName,
-        email: googlePendingEmail,
-        phone,
-        address,
-        password: 'GoogleMockPassword123!',
-        isGoogle: true
-      }, null, true);
-      
-      showToast('Simulated Google registration successful! Logging in...', 'success');
-      
-      const res = await apiCall('/auth/login', 'POST', {
-        email: googlePendingEmail,
-        password: 'GoogleMockPassword123!'
-      }, null, true);
-      
-      token = res.token;
-      currentUser = res.user;
-      
-      localStorage.setItem('csk_token', token);
-      localStorage.setItem('csk_user', JSON.stringify(currentUser));
-      
-      closeModal('modal-auth');
-      const overlay = document.getElementById('login-transition-overlay');
-      if (overlay) overlay.classList.add('active');
-      setupHeader();
-      connectSSE();
-      
-      setTimeout(() => {
-        showToast(`Welcome (Simulated), ${currentUser.name}!`, 'success');
-        if (overlay) overlay.classList.remove('active');
-        setTimeout(() => { routeToDashboard(); }, 500);
-      }, 2200);
+    await firebaseInitPromise;
+    if (!firebaseAuthActive || !auth || !googlePendingToken) {
+      throw new Error('Google authentication session is missing or Firebase is not configured.');
     }
+
+    // Refresh token if needed from current Firebase user
+    const activeToken = auth.currentUser ? await auth.currentUser.getIdToken() : googlePendingToken;
+
+    await apiCall('/auth/register', 'POST', {
+      name: googlePendingName,
+      email: googlePendingEmail,
+      phone,
+      address,
+      isGoogle: true
+    }, activeToken, true);
+
+    const res = await apiCall('/auth/login', 'POST', {}, activeToken, true);
+
+    document.getElementById('google-register-form').style.display = 'none';
+    const authTabs = document.querySelector('.auth-tabs');
+    if (authTabs) authTabs.style.display = 'flex';
+    switchAuthTab('login');
+
+    completeLoginSession(res, `Welcome, ${res.user.name}!`);
   } catch (err) {
     showToast(err.message || 'Failed to complete registration', 'danger');
   } finally {
     btn.innerText = origText;
     btn.disabled = false;
   }
-}
-
-function simulateGoogleSignIn() {
-  const simulatedEmail = prompt("Enter a Google email to simulate login (e.g. yourname@gmail.com):", "testgoogle@gmail.com");
-  if (!simulatedEmail) return;
-  
-  if (!validateEmailDomain(simulatedEmail)) {
-    return showToast('Supported email domains: ' + ALLOWED_EMAIL_DOMAINS.map(d => '@' + d).join(', '), 'warning');
-  }
-  
-  const simulatedName = simulatedEmail.split('@')[0];
-  
-  googlePendingToken = 'simulated-google-token-' + Date.now();
-  googlePendingEmail = simulatedEmail;
-  googlePendingName = simulatedName.charAt(0).toUpperCase() + simulatedName.slice(1);
-  
-  // Call login to see if registered
-  apiCall('/auth/login', 'POST', {
-    email: googlePendingEmail,
-    password: 'GoogleMockPassword123!'
-  }, null, true)
-  .then(res => {
-    token = res.token;
-    currentUser = res.user;
-    
-    localStorage.setItem('csk_token', token);
-    localStorage.setItem('csk_user', JSON.stringify(currentUser));
-    
-    closeModal('modal-auth');
-    const overlay = document.getElementById('login-transition-overlay');
-    if (overlay) overlay.classList.add('active');
-    setupHeader();
-    connectSSE();
-    
-    setTimeout(() => {
-      showToast(`Welcome back (Simulated Google), ${currentUser.name}!`, 'success');
-      if (overlay) overlay.classList.remove('active');
-      setTimeout(() => { routeToDashboard(); }, 500);
-    }, 2200);
-  })
-  .catch(err => {
-    // If not registered, redirect to complete Google register
-    showGoogleRegistration();
-  });
 }
 
 // Forgot Password UI Helpers
@@ -856,6 +764,10 @@ function logout() {
   currentUser = null;
   localStorage.removeItem('csk_token');
   localStorage.removeItem('csk_user');
+
+  if (firebaseAuthActive && auth) {
+    auth.signOut().catch(() => {});
+  }
   
   if (eventSource) {
     eventSource.close();
@@ -2214,18 +2126,14 @@ async function handleConfirmSettingsPassword(e) {
     btn.disabled = true;
 
     let isVerified = false;
-    if (firebaseAuthActive && auth) {
+    if (firebaseAuthActive && auth && auth.currentUser) {
       // Re-authenticate using Firebase EmailAuthProvider
       const user = auth.currentUser;
-      if (user) {
-        const credential = firebase.auth.EmailAuthProvider.credential(user.email, password);
-        await user.reauthenticateWithCredential(credential);
-        isVerified = true;
-      } else {
-        throw new Error('No active user session found');
-      }
+      const credential = firebase.auth.EmailAuthProvider.credential(user.email, password);
+      await user.reauthenticateWithCredential(credential);
+      isVerified = true;
     } else {
-      // Local Auth verification
+      // Local Auth verification (also used when admin logged in via local seeded credentials)
       const result = await apiCall('/admin/verify-password', 'POST', { password }, null, true);
       isVerified = result.success;
     }

@@ -23,9 +23,9 @@ function getTransporter(resolvedHost) {
     port,
     secure,
     auth: user && pass ? { user, pass } : undefined,
-    connectionTimeout: 20000,
-    greetingTimeout: 15000,
-    socketTimeout: 30000,
+    connectionTimeout: 5000,
+    greetingTimeout: 4000,
+    socketTimeout: 7000,
     family: 4, // Force Nodemailer to use IPv4 for DNS and socket connection
     tls: {
       servername: 'smtp.gmail.com', // Crucial: forces correct certificate validation even when using direct IP host

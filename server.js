@@ -5,6 +5,31 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+
+// Load local .env file if present (without overriding platform env vars on Vercel/Railway)
+const envPath = path.join(__dirname, '.env');
+if (fs.existsSync(envPath)) {
+  try {
+    const envLines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+    for (const line of envLines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx === -1) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && process.env[key] === undefined) {
+        process.env[key] = val;
+      }
+    }
+  } catch (envErr) {
+    console.warn('⚠️ [ENV] Could not parse .env file:', envErr.message);
+  }
+}
+
 const db = require('./db');
 const mailService = require('./mailService');
 
@@ -18,21 +43,31 @@ let useFirebase = false;
 const hasServiceAccount = fs.existsSync(serviceAccountPath) || process.env.FIREBASE_SERVICE_ACCOUNT;
 const hasClientConfig = fs.existsSync(clientConfigPath) || process.env.FIREBASE_CONFIG;
 
-if (hasServiceAccount && hasClientConfig) {
+let parsedClientConfig = null;
+if (fs.existsSync(clientConfigPath)) {
+  try {
+    parsedClientConfig = JSON.parse(fs.readFileSync(clientConfigPath, 'utf8'));
+  } catch (err) {
+    console.error('❌ [FIREBASE] Invalid public/firebase-config.json:', err.message);
+  }
+} else if (process.env.FIREBASE_CONFIG) {
+  try {
+    parsedClientConfig = JSON.parse(process.env.FIREBASE_CONFIG);
+  } catch (err) {
+    console.error('❌ [FIREBASE] Invalid FIREBASE_CONFIG env variable:', err.message);
+  }
+}
+
+if (hasServiceAccount && parsedClientConfig) {
   try {
     firebaseAdmin = require('firebase-admin');
     const { getAuth } = require('firebase-admin/auth');
-    
+
     let serviceAccount;
     if (fs.existsSync(serviceAccountPath)) {
       serviceAccount = require('./firebase-service-account.json');
     } else {
       serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-    }
-    
-    // Dynamically write firebase-config.json if it doesn't exist but env var does
-    if (!fs.existsSync(clientConfigPath) && process.env.FIREBASE_CONFIG) {
-      fs.writeFileSync(clientConfigPath, process.env.FIREBASE_CONFIG, 'utf8');
     }
 
     const appInstance = firebaseAdmin.initializeApp({
@@ -50,45 +85,46 @@ if (hasServiceAccount && hasClientConfig) {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const JWT_SECRET = 'csk_super_secret_key_2026';
+const JWT_SECRET = process.env.JWT_SECRET || 'csk_super_secret_key_2026';
 
 const getAppUrl = () => {
   if (process.env.APP_URL) return process.env.APP_URL;
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
   if (process.env.RAILWAY_STATIC_URL) return `https://${process.env.RAILWAY_STATIC_URL}`;
   if (process.env.RAILWAY_PUBLIC_DOMAIN) return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
-  return 'https://cskelectronicservices.up.railway.app';
+  return `http://localhost:${PORT}`;
 };
 
 app.use(cors());
 app.use(express.json());
 
-// Serve firebase-config.json dynamically so Vercel/Railway can inject it via env var
-// This runs BEFORE express.static so it takes priority if the physical file is missing
-app.get('/firebase-config.json', (req, res) => {
-  const configPath = path.join(__dirname, 'public', 'firebase-config.json');
-  if (fs.existsSync(configPath)) {
-    return res.sendFile(configPath);
+// Serve Firebase client config via both /api/firebase-config (works with Vercel /api rewrite)
+// and /firebase-config.json (for local dev), ONLY when server Firebase Admin is also active.
+function serveFirebaseConfig(req, res) {
+  if (!useFirebase || !parsedClientConfig) {
+    return res.status(404).json({ error: 'Firebase auth is not active on this server' });
   }
-  if (process.env.FIREBASE_CONFIG) {
-    try {
-      const config = JSON.parse(process.env.FIREBASE_CONFIG);
-      return res.json(config);
-    } catch (e) {
-      return res.status(500).json({ error: 'Invalid FIREBASE_CONFIG env variable' });
-    }
-  }
-  res.status(404).json({ error: 'Firebase config not found' });
-});
+  return res.json(parsedClientConfig);
+}
+app.get('/api/firebase-config', serveFirebaseConfig);
+app.get('/firebase-config.json', serveFirebaseConfig);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Database Synchronization Middleware for Serverless Environment
 // Strategy: pull fresh data BEFORE every API request, push changes BEFORE sending response.
-// The response is held (not sent) until the cloud push fully completes — this prevents
-// the race condition where the next request pulls stale cloud data before push is done.
+// Skip external DB sync on lightweight config/status/SSE routes.
 app.use(async (req, res, next) => {
   if (!req.path.startsWith('/api')) return next();
+  if (
+    req.path === '/api/firebase-config' ||
+    req.path === '/api/auth/status' ||
+    req.path === '/api/version' ||
+    req.path === '/api/notifications/sse'
+  ) {
+    return next();
+  }
 
   // Always pull latest from cloud before handling the request
   try {
@@ -153,19 +189,20 @@ function broadcast(type, message, details = {}) {
 async function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
-  
+
   if (!token) return res.status(401).json({ error: 'Access token missing' });
-  
+
+  // 1. Try Firebase ID token verification if Firebase Admin is active
   if (useFirebase && firebaseAuth) {
     try {
       const decodedToken = await firebaseAuth.verifyIdToken(token);
       const data = db.getData();
       const user = data.users.find(u => u.email.toLowerCase() === decodedToken.email.toLowerCase());
-      
+
       if (!user) {
-        return res.status(403).json({ error: 'Firebase credentials valid, but user is not registered in CSK local database.' });
+        return res.status(401).json({ error: 'Firebase credentials valid, but user is not registered in CSK local database.' });
       }
-      
+
       req.user = {
         id: user.id,
         email: user.email,
@@ -175,18 +212,33 @@ async function authenticateToken(req, res, next) {
         address: user.address,
         specialization: user.specialization
       };
-      next();
-    } catch (err) {
-      return res.status(403).json({ error: 'Invalid or expired Firebase ID Token: ' + err.message });
+      return next();
+    } catch (fbErr) {
+      // Fall through to local JWT verification (supports seeded/local users even when Firebase is enabled)
     }
-  } else {
-    // Fallback to local JWT verification
-    jwt.verify(token, JWT_SECRET, (err, user) => {
-      if (err) return res.status(403).json({ error: 'Invalid or expired token' });
-      req.user = user;
-      next();
-    });
   }
+
+  // 2. Local JWT verification
+  jwt.verify(token, JWT_SECRET, (err, decoded) => {
+    if (err) {
+      return res.status(401).json({ error: 'Invalid or expired token' });
+    }
+    const data = db.getData();
+    const user = data.users.find(u => u.id === decoded.id);
+    if (!user) {
+      return res.status(401).json({ error: 'User account no longer exists' });
+    }
+    req.user = {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      phone: user.phone,
+      address: user.address,
+      specialization: user.specialization
+    };
+    next();
+  });
 }
 
 // Authorization Middleware
@@ -281,18 +333,24 @@ app.post('/api/auth/send-verification', async (req, res) => {
   });
 
   try {
-    const info = await mailService.sendMail({
+    // Race SMTP against a 6s timeout so Vercel serverless functions don't hit 504 before returning fallbackMode
+    const mailPromise = mailService.sendMail({
       to: email,
       subject: 'CSK Electronics - Verify Your Email Address 🔑',
       html: verificationEmailHtml
     });
-    
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('SMTP connection timed out')), 6000)
+    );
+    const info = await Promise.race([mailPromise, timeoutPromise]);
+
     let responseMsg = 'Verification code sent to your email.';
     if (info && info.mock) {
       console.log(`🔑 [MOCK] Verification code for ${email} is: ${code}`);
       responseMsg = `[MOCK] Verification code: ${code} (SMTP not configured, checked logs)`;
+      return res.json({ message: responseMsg, verificationToken, fallbackMode: true, code });
     }
-    
+
     res.json({ message: responseMsg, verificationToken });
   } catch (err) {
     console.error('⚠️ [SMTP FAIL] Could not connect to SMTP server, falling back to return code directly:', err.message);
@@ -306,12 +364,16 @@ app.post('/api/auth/send-verification', async (req, res) => {
   }
 });
 
-app.post('/api/auth/register', (req, res) => {
-  const { email, password, name, phone, address, code, verificationToken, isGoogle } = req.body;
-  // In Firebase mode, the password is managed by Firebase — CSK backend doesn't need it.
-  // In local JWT mode, password is required.
-  // isGoogle:true also bypasses password requirement.
-  const needsPassword = !useFirebase && !isGoogle;
+app.post('/api/auth/register', async (req, res) => {
+  const { email: rawEmail, password, name: rawName, phone: rawPhone, address: rawAddress, code, verificationToken, isGoogle } = req.body;
+  const email = typeof rawEmail === 'string' ? rawEmail.trim() : '';
+  const name = typeof rawName === 'string' ? rawName.trim() : '';
+  const phone = typeof rawPhone === 'string' ? rawPhone.trim() : '';
+  const address = typeof rawAddress === 'string' ? rawAddress.trim() : '';
+
+  // In Google sign-in mode, password is optional in Firebase mode (managed by Google).
+  // For regular email registration, require password so local fallback & Firebase both stay in sync.
+  const needsPassword = !isGoogle;
   if (!email || (needsPassword && !password) || !name) {
     return res.status(400).json({ error: 'Name, email, and password are required' });
   }
@@ -335,21 +397,47 @@ app.post('/api/auth/register', (req, res) => {
     }
   }
 
-  // Verification code check (only if register via password/normal registration, i.e., !isGoogle)
+  // Google registration requires active Firebase Auth and a verified Google Firebase ID token
+  if (isGoogle) {
+    if (!useFirebase || !firebaseAuth) {
+      return res.status(403).json({ error: 'Google Sign-In requires Firebase Authentication to be configured on the server.' });
+    }
+    const authHeader = req.headers['authorization'];
+    const idToken = authHeader && authHeader.split(' ')[1];
+    if (!idToken) {
+      return res.status(401).json({ error: 'Google verification token is missing. Please sign in with Google again.' });
+    }
+    try {
+      const decodedGoogle = await firebaseAuth.verifyIdToken(idToken);
+      if (!decodedGoogle.email || decodedGoogle.email.toLowerCase() !== email.toLowerCase()) {
+        return res.status(403).json({ error: 'Google token email does not match registration email.' });
+      }
+      if (decodedGoogle.email_verified === false) {
+        return res.status(403).json({ error: 'Google email is not verified.' });
+      }
+    } catch (fbErr) {
+      return res.status(401).json({ error: 'Invalid or expired Google session. Please sign in with Google again.' });
+    }
+  }
+
+  // Verification code check (for normal email/password registration)
   if (!isGoogle) {
     if (!verificationToken) {
       return res.status(400).json({ error: 'Missing verification token. Please request a new code.' });
     }
+    if (!code || typeof code !== 'string') {
+      return res.status(400).json({ error: 'Verification code is required.' });
+    }
     try {
       const decoded = jwt.verify(verificationToken, JWT_SECRET);
-      
+
       // Verify email matches the token
       if (decoded.email !== email.toLowerCase()) {
         return res.status(400).json({ error: 'Verification token does not match the registration email.' });
       }
-      
+
       // Verify code matches
-      const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+      const codeHash = crypto.createHash('sha256').update(code.trim()).digest('hex');
       if (decoded.codeHash !== codeHash) {
         return res.status(400).json({ error: 'Invalid verification code.' });
       }
@@ -360,24 +448,44 @@ app.post('/api/auth/register', (req, res) => {
       return res.status(400).json({ error: 'Invalid or expired verification token.' });
     }
   }
-  
+
   const data = db.getData();
   const existingUser = data.users.find(u => u.email.toLowerCase() === email.toLowerCase());
   if (existingUser) {
-    if (useFirebase) {
-      existingUser.name = name;
-      if (phone) existingUser.phone = phone;
-      if (address) existingUser.address = address;
-      db.saveData(data);
-      return res.status(200).json({ message: 'Registration updated successfully' });
-    } else {
-      return res.status(400).json({ error: 'Email already registered' });
+    return res.status(400).json({ error: 'Email already registered' });
+  }
+
+  // In Firebase mode (non-Google), create or sync the Firebase Auth user atomically AFTER OTP verification passes
+  if (useFirebase && firebaseAuth && !isGoogle) {
+    try {
+      const createParams = {
+        email,
+        password,
+        displayName: name
+      };
+      const cleanedPhone = phone.replace(/\D/g, '');
+      if (cleanedPhone.length === 10) {
+        createParams.phoneNumber = `+91${cleanedPhone}`;
+      }
+      await firebaseAuth.createUser(createParams);
+    } catch (fbErr) {
+      if (fbErr.code === 'auth/email-already-exists') {
+        // User existed in Firebase from a prior failed/wiped registration; update password since OTP proved email ownership
+        try {
+          const fbUser = await firebaseAuth.getUserByEmail(email);
+          await firebaseAuth.updateUser(fbUser.uid, { password, displayName: name });
+        } catch (updateErr) {
+          return res.status(400).json({ error: 'Firebase registration sync failed: ' + updateErr.message });
+        }
+      } else {
+        return res.status(400).json({ error: 'Firebase registration failed: ' + fbErr.message });
+      }
     }
   }
-  
+
   const salt = bcrypt.genSaltSync(10);
   const passwordHash = password ? bcrypt.hashSync(password, salt) : '';
-  
+
   const newUser = {
     id: 'u-' + crypto.randomUUID().substring(0, 8),
     email,
@@ -387,7 +495,7 @@ app.post('/api/auth/register', (req, res) => {
     phone: phone || '',
     address: address || ''
   };
-  
+
   data.users.push(newUser);
   db.saveData(data);
 
@@ -447,7 +555,6 @@ app.post('/api/auth/login', async (req, res) => {
   const token = authHeader && authHeader.split(' ')[1];
 
   if (token && (!useFirebase || !firebaseAuth)) {
-    // Check if we can still try to log them in locally since the client sent email & password
     const { email, password } = req.body;
     if (email && password) {
       console.log(`ℹ️ [AUTH] Client sent token, but Firebase is inactive. Falling back to local auth for ${email}`);
@@ -461,13 +568,16 @@ app.post('/api/auth/login', async (req, res) => {
   if (useFirebase && firebaseAuth && token) {
     try {
       const decodedToken = await firebaseAuth.verifyIdToken(token);
+      if (!decodedToken.email) {
+        return res.status(401).json({ error: 'Firebase token does not contain an email address.' });
+      }
       const data = db.getData();
       const user = data.users.find(u => u.email.toLowerCase() === decodedToken.email.toLowerCase());
-      
+
       if (!user) {
         return res.status(404).json({ error: 'Email not registered' });
       }
-      
+
       return res.json({
         token,
         user: {
@@ -481,39 +591,43 @@ app.post('/api/auth/login', async (req, res) => {
         }
       });
     } catch (err) {
-      return res.status(403).json({ error: 'Invalid Firebase ID token: ' + err.message });
+      return res.status(401).json({ error: 'Invalid Firebase ID token: ' + err.message });
     }
   }
 
-  // Fallback to standard email/password credentials login
+  // Fallback to standard email/password credentials login (also handles seeded local users when Firebase is active)
   const { email, password } = req.body;
   if (!email || !password) {
     return res.status(400).json({ error: 'Email and password are required' });
   }
-  
+
   const data = db.getData();
-  const loginEmail = email.toLowerCase();
-  
+  const loginEmail = email.trim().toLowerCase();
+
   // Allow login using registered email OR admin fallback if u-admin
   let user = data.users.find(u => u.email.toLowerCase() === loginEmail);
   if (!user && loginEmail === 'cskelectronicservices@gmail.com') {
     user = data.users.find(u => u.role === 'admin');
   }
-  
+
   if (!user) {
     return res.status(404).json({ error: 'Email not registered' });
   }
-  
+
+  if (!user.passwordHash) {
+    return res.status(400).json({ error: 'This account uses Google Sign-In. Please sign in with Google or reset your password.' });
+  }
+
   if (!bcrypt.compareSync(password, user.passwordHash)) {
     return res.status(400).json({ error: 'Invalid email or password' });
   }
-  
+
   const localToken = jwt.sign(
     { id: user.id, email: user.email, name: user.name, role: user.role },
     JWT_SECRET,
     { expiresIn: '24h' }
   );
-  
+
   res.json({
     token: localToken,
     user: {
@@ -533,20 +647,35 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   if (!email) {
     return res.status(400).json({ error: 'Email is required' });
   }
-  
+
   const data = db.getData();
-  const user = data.users.find(u => u.email.toLowerCase() === email.toLowerCase());
-  
+  const user = data.users.find(u => u.email.toLowerCase() === email.trim().toLowerCase());
+
   if (!user) {
     return res.status(404).json({ error: 'No account registered with this email address' });
   }
-  
+
   // Generate a random temporary password
   const tempPassword = 'CSK-' + Math.random().toString(36).substring(2, 8).toUpperCase();
-  
+
+  // Sync temporary password to Firebase Auth if active
+  if (useFirebase && firebaseAuth) {
+    try {
+      const fbUser = await firebaseAuth.getUserByEmail(user.email);
+      await firebaseAuth.updateUser(fbUser.uid, { password: tempPassword });
+    } catch (fbErr) {
+      if (fbErr.code !== 'auth/user-not-found') {
+        console.error('[FORGOT PASSWORD FIREBASE SYNC ERROR]', fbErr.message);
+      }
+    }
+  }
+
   // Hash and save the temporary password
   const salt = bcrypt.genSaltSync(10);
   user.passwordHash = bcrypt.hashSync(tempPassword, salt);
+  if (user.plainPassword !== undefined) {
+    user.plainPassword = tempPassword;
+  }
   db.saveData(data);
   
   // Build the reset email
@@ -601,27 +730,41 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   }
 });
 
-app.post('/api/auth/change-password', authenticateToken, (req, res) => {
+app.post('/api/auth/change-password', authenticateToken, async (req, res) => {
   const { oldPassword, newPassword } = req.body;
   if (!oldPassword || !newPassword) {
     return res.status(400).json({ error: 'Current and new passwords are required' });
   }
-  
+
   const data = db.getData();
   const user = data.users.find(u => u.id === req.user.id);
-  
+
   if (!user) {
     return res.status(404).json({ error: 'User not found' });
   }
-  
-  if (!bcrypt.compareSync(oldPassword, user.passwordHash)) {
+
+  if (!user.passwordHash || !bcrypt.compareSync(oldPassword, user.passwordHash)) {
     return res.status(400).json({ error: 'Incorrect current password' });
   }
-  
+
+  if (useFirebase && firebaseAuth) {
+    try {
+      const fbUser = await firebaseAuth.getUserByEmail(user.email);
+      await firebaseAuth.updateUser(fbUser.uid, { password: newPassword });
+    } catch (fbErr) {
+      if (fbErr.code !== 'auth/user-not-found') {
+        return res.status(400).json({ error: 'Failed to update Firebase password: ' + fbErr.message });
+      }
+    }
+  }
+
   const salt = bcrypt.genSaltSync(10);
   user.passwordHash = bcrypt.hashSync(newPassword, salt);
+  if (user.plainPassword !== undefined) {
+    user.plainPassword = newPassword;
+  }
   db.saveData(data);
-  
+
   res.json({ message: 'Password updated successfully!' });
 });
 
