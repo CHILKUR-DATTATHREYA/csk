@@ -84,6 +84,15 @@
       "role": "customer",
       "phone": "9876543211",
       "address": "wergfdx"
+    },
+    {
+      "id": "u-07d2ebab",
+      "email": "shailajapullola@gmail.com",
+      "passwordHash": "",
+      "name": "Rohith P",
+      "role": "customer",
+      "phone": "1234567899",
+      "address": "qwertyuio"
     }
   ],
   "requests": [

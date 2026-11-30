@@ -5,6 +5,31 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+
+// Load local .env file if present (without overriding platform env vars on Vercel/Railway)
+const envPath = path.join(__dirname, '.env');
+if (fs.existsSync(envPath)) {
+  try {
+    const envLines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+    for (const line of envLines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx === -1) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && process.env[key] === undefined) {
+        process.env[key] = val;
+      }
+    }
+  } catch (envErr) {
+    console.warn('⚠️ [ENV] Could not parse .env file:', envErr.message);
+  }
+}
+
 const db = require('./db');
 const mailService = require('./mailService');
 
@@ -372,8 +397,11 @@ app.post('/api/auth/register', async (req, res) => {
     }
   }
 
-  // If Google registration in Firebase mode, require a valid Firebase ID token matching the email
-  if (isGoogle && useFirebase && firebaseAuth) {
+  // Google registration requires active Firebase Auth and a verified Google Firebase ID token
+  if (isGoogle) {
+    if (!useFirebase || !firebaseAuth) {
+      return res.status(403).json({ error: 'Google Sign-In requires Firebase Authentication to be configured on the server.' });
+    }
     const authHeader = req.headers['authorization'];
     const idToken = authHeader && authHeader.split(' ')[1];
     if (!idToken) {
@@ -383,6 +411,9 @@ app.post('/api/auth/register', async (req, res) => {
       const decodedGoogle = await firebaseAuth.verifyIdToken(idToken);
       if (!decodedGoogle.email || decodedGoogle.email.toLowerCase() !== email.toLowerCase()) {
         return res.status(403).json({ error: 'Google token email does not match registration email.' });
+      }
+      if (decodedGoogle.email_verified === false) {
+        return res.status(403).json({ error: 'Google email is not verified.' });
       }
     } catch (fbErr) {
       return res.status(401).json({ error: 'Invalid or expired Google session. Please sign in with Google again.' });
@@ -537,6 +568,9 @@ app.post('/api/auth/login', async (req, res) => {
   if (useFirebase && firebaseAuth && token) {
     try {
       const decodedToken = await firebaseAuth.verifyIdToken(token);
+      if (!decodedToken.email) {
+        return res.status(401).json({ error: 'Firebase token does not contain an email address.' });
+      }
       const data = db.getData();
       const user = data.users.find(u => u.email.toLowerCase() === decodedToken.email.toLowerCase());
 
