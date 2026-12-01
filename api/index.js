@@ -1,2 +1,4 @@
-const app = require('../server.js');
+'use strict';
+
+const app = require('../src/app');
 module.exports = app;

@@ -2,360 +2,392 @@
 
 ![CSK Electronics Banner](screenshots/banner.png)
 
-# 📺 CSK Electronics — TV Repair & Service Management System
+# CSK Electronics — TV Repair & Service Management System
 
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Express.js](https://img.shields.io/badge/Express.js-4.19-000000?style=flat-square&logo=express&logoColor=white)](https://expressjs.com/)
+[![Nodemailer](https://img.shields.io/badge/Nodemailer-9.0-22B573?style=flat-square)](https://nodemailer.com/)
 [![Firebase](https://img.shields.io/badge/Firebase-Auth-FFCA28?style=flat-square&logo=firebase&logoColor=black)](https://firebase.google.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
-[![GitHub Repo](https://img.shields.io/badge/GitHub-CHILKUR--DATTATHREYA%2Fcsk-181717?style=flat-square&logo=github)](https://github.com/CHILKUR-DATTATHREYA/csk)
 
-> A modern, full-stack Single Page Application (SPA) built to digitize and streamline the complete TV repair lifecycle — from customer request to signed invoice delivery.
+> A full-stack Single Page Application (SPA) built to digitize and manage the complete TV repair service lifecycle — from real-time email OTP onboarding and complaint registration to technician dispatch, cost estimate approval, digital signature invoicing, and automated role-based email notifications.
 
 </div>
 
 ---
 
-## 📑 Table of Contents
+## Table of Contents
 
-- [🚀 Key Features](#-key-features)
-- [📸 Screenshots](#-screenshots)
-- [🏗️ System Architecture](#️-system-architecture)
-- [🔄 Repair Workflow](#-repair-workflow)
-- [🛠️ Technology Stack](#️-technology-stack)
-- [📦 Dependencies](#-dependencies)
-- [🏃 Quick Start](#-quick-start)
-- [👤 Demo Accounts](#-demo-accounts-default-credentials)
-- [📁 Project Structure](#-project-structure)
-- [🔐 Security](#-security)
-- [📧 Email Notifications](#-email-notifications)
-- [📊 Audit & Reporting](#-audit--reporting)
+1. [Project Overview](#1-project-overview)
+2. [Key Features](#2-key-features)
+3. [Technology Stack](#3-technology-stack)
+4. [System Architecture](#4-system-architecture)
+5. [Project Folder Structure](#5-project-folder-structure)
+6. [Prerequisites & Dependencies](#6-prerequisites--dependencies)
+7. [Installation Instructions](#7-installation-instructions)
+8. [Environment Variable Configuration](#8-environment-variable-configuration)
+9. [Frontend Setup & Execution](#9-frontend-setup--execution)
+10. [Backend Setup & Execution](#10-backend-setup--execution)
+11. [Database Configuration](#11-database-configuration)
+12. [Email & Real-Time OTP Configuration](#12-email--real-time-otp-configuration)
+13. [API Documentation & Endpoints](#13-api-documentation--endpoints)
+14. [Authentication & Role-Based Access](#14-authentication--role-based-access)
+15. [Running the Application Locally](#15-running-the-application-locally)
+16. [Testing Instructions](#16-testing-instructions)
+17. [Application Screenshots](#17-application-screenshots)
+18. [Deployment Instructions](#18-deployment-instructions)
+19. [Troubleshooting & Common Issues](#19-troubleshooting--common-issues)
 
 ---
 
-## 🚀 Key Features
+## 1. Project Overview
 
-### 👥 Multi-Role Access Control
-| Role | Capabilities |
+**CSK Electronics Services** is an independent multi-brand TV repair service management platform supporting all major television brands (Samsung, Sony, LG, Panasonic, TCL, Hisense, Philips, Vu, OnePlus, Mi/Xiaomi). It connects **Customers**, **Technicians**, and **Administrators** in a single real-time web portal backed by Server-Sent Events (SSE), cryptographic Email OTP verification, atomic JSON persistence, PDF invoice generation, and automated SMTP email alerts.
+
+---
+
+## 2. Key Features
+
+- **Real-Time Email OTP Authentication**
+  - Cryptographically generated 6-digit OTPs (`crypto.randomInt`) hashed via HMAC-SHA256 on the backend.
+  - Real-time delivery over SMTP for **Account Registration**, **Passwordless Email OTP Login**, and **Password Reset**.
+  - Strict manual user entry (no auto-filled or simulated OTPs), 10-minute expiration, 30-second resend cooldown, 5-attempt lockout, and single-use invalidation.
+- **Role-Based Automated Email Notifications**
+  - Automated backend-triggered emails for **Customer**, **Technician**, and **Admin** on complaint registration, technician assignment/reassignment, estimate submission, customer approval/rejection, repair completion (with PDF invoice attachment), digital invoice signing, manual admin status updates, and request closure.
+  - Per-event recipient deduplication and full delivery status logging (`sent` / `failed`) viewable in the Admin **Email Logs** panel.
+- **Permanent User Management & Referential Consistency**
+  - Admin user deletion permanently removes the user from disk/Firebase, cleans OTP tokens, resets active technician assignments back to `New`, preserves historical snapshots on closed invoices, and cascades cleanup for removed customers.
+  - Live token/session validation (`/api/auth/me`) and SSE `USER_DELETED` events immediately revoke deleted users' access across refreshes.
+- **Interactive Repair Lifecycle & Digital Invoicing**
+  - 6-stage visual progress timeline, live SSE dashboard updates, HTML5 Canvas digital signature pad, CSK Authorized stamp, and server-side Tax Invoice PDF generation via PDFKit.
+- **Responsive Modern UI/UX**
+  - Light/Dark theme switcher, glassmorphic cards, search & status/role filters, table pagination, loading spinners, confirmation dialogs, and empty states across desktop, tablet, and mobile viewports.
+
+---
+
+## 3. Technology Stack
+
+| Layer | Technologies |
 |---|---|
-| **Admin** | Full system control — manage users, assign technicians, view audit logs, generate reports, manage estimates & invoices |
-| **Technician** | Accept jobs, submit inspection findings, create estimates, update repair status, generate invoices |
-| **Customer** | Submit repair requests, track repair progress in real-time, approve/reject estimates, sign & download invoices |
-
-### 🎨 Premium UI/UX
-- **Dark / Light Mode** toggle with system preference detection
-- **Glassmorphic card design** with neon blue border glow effects
-- **Micro-animations** — hover lifts, fade-ins, slide transitions
-- **Cinematic logo transition** on login — full-screen rotate, scale & pulse animation
-- **Responsive layout** with custom scrollbars
-
-### ⚡ Real-Time Live Sync
-- **Server-Sent Events (SSE)** push updates to all connected dashboards instantly — no refresh needed
-- Live repair status changes reflect across Admin, Technician, and Customer views simultaneously
-
-### 📊 Clickable Admin Dashboard
-- Stats cards for Customers, Technicians, Active/Completed/Pending Repairs, and Revenue
-- **Click any card** to view a detailed records popup with full data table
-- Revenue card shows per-invoice breakdown with grand total summary
-
-### 🧑‍💻 Smart Technician Assignment
-- **Auto-assignment** based on lowest current workload
-- **Manual reassignment** available to Admin at any stage
-- Assignment history tracked in audit logs
-
-### ✍️ Digital Invoice with Signature
-- Customers sign on an interactive **HTML5 Canvas signature pad** (mouse & touch support)
-- Invoice stamped with **CSK Authorized rubber stamp** seal
-- One-click **PDF download** of signed invoice (generated server-side with PDFKit)
-
-### 📧 Automated Email Notifications
-- Welcome email with credentials sent when Admin creates a new Technician or Customer
-- Email notifications for estimate submissions, approvals, and invoice generation
-- Configurable SMTP via Admin panel (Gmail / any SMTP provider)
-
-### 📋 Comprehensive Audit Report
-- Every action logged: user creation, removal, request lifecycle, estimate/invoice events
-- Admin-only access with filterable, timestamped table
-- Tracks actor (who did it), action (what happened), target (which record), and timestamp
+| **Frontend** | HTML5, CSS3 (Custom Properties, Responsive Grid/Flex), Modular Vanilla JS, Font Awesome 6, HTML5 Canvas API, Server-Sent Events (`EventSource`) |
+| **Backend** | Node.js 18+, Express.js 4.19, `bcryptjs`, `jsonwebtoken`, `nodemailer`, `pdfkit`, `cors` |
+| **Database** | Atomic JSON flat-file persistence (`db.json` with temp-file + rename writes, optional `PERSISTENT_DIR` / `CLOUD_DB_URL`) |
+| **Identity (Optional)** | Firebase Admin SDK + Firebase Auth Client SDK (optional alongside local JWT + Email OTP) |
+| **Testing** | Node.js built-in test runner (`node --test`) |
 
 ---
 
-## 📸 Screenshots
+## 4. System Architecture
 
-### 🔑 Login Page
-Branded login page with demo credentials helper and animated background.
-
-![Login Page](screenshots/login_page.png)
-
----
-
-### 🎬 Cinematic Transition
-Full-screen animated logo reveal on successful authentication.
-
-![Animated Transition](screenshots/transition.png)
-
----
-
-### 📊 Admin Dashboard
-Real-time stats with clickable cards — drill down into records by clicking any metric.
-
-![Admin Dashboard](screenshots/admin_dashboard.png)
-
----
-
-### 🗺️ Customer Repair Tracker
-Step-by-step interactive progress timeline showing repair stage and history.
-
-![Customer Dashboard](screenshots/customer_dashboard.png)
-
----
-
-### 🔧 Technician Dashboard
-Job list with full inspection, estimate, and status update workflow.
-
-![Technician Dashboard](screenshots/technician_dashboard.png)
-
----
-
-### ✍️ Digital Signature Pad
-Mouse & touch canvas for customers to sign off on completed repairs.
-
-![Digital Signature](screenshots/signature.png)
-
----
-
-## 🏗️ System Architecture
-
-![System Architecture](screenshots/architecture.png)
-
-The application follows a classic **3-tier architecture**:
-
-```
-┌──────────────────┐       REST API / SSE       ┌──────────────────────┐
-│   Browser (SPA)  │ ◄────────────────────────► │   Express.js Server  │
-│                  │                             │                      │
-│  HTML5 + CSS3    │                             │  JWT Authentication  │
-│  Vanilla JS      │                             │  BCrypt Hashing      │
-│  Firebase SDK    │                             │  Nodemailer (Email)  │
-│  SSE Client      │                             │  PDFKit (PDF Gen)    │
-└──────────────────┘                             │  SSE Broadcaster     │
-                                                 └────────┬─────────────┘
-                                                          │
-                                           ┌──────────────┼──────────────┐
-                                           │              │              │
-                                    ┌──────▼───┐  ┌───────▼──┐  ┌───────▼──┐
-                                    │ db.json  │  │ Firebase │  │  Gmail   │
-                                    │ (Local   │  │  Auth    │  │  SMTP    │
-                                    │ Storage) │  │  Cloud   │  │ (Email)  │
-                                    └──────────┘  └──────────┘  └──────────┘
+```text
+┌───────────────────────────┐    REST API + SSE     ┌─────────────────────────────────┐
+│     Browser SPA Client    │ ◄───────────────────► │        Express.js Server        │
+│                           │                       │                                 │
+│  public/index.html        │                       │  src/routes/* -> controllers/*  │
+│  public/css/styles.css    │                       │  src/middleware/auth.js (JWT)   │
+│  public/js/*.js           │                       │  src/services/otpService.js     │
+│  (Auth, Admin, Tech, Cust)│                       │  src/services/emailService.js   │
+└───────────────────────────┘                       │  src/services/notificationSvc   │
+                                                    └───────────────┬─────────────────┘
+                                                                    │
+                                           ┌────────────────────────┼────────────────────────┐
+                                           ▼                        ▼                        ▼
+                                  ┌─────────────────┐      ┌─────────────────┐      ┌─────────────────┐
+                                  │   db.json       │      │   SMTP Server   │      │ Firebase Auth   │
+                                  │ (Atomic Disk DB)│      │  (Nodemailer)   │      │   (Optional)    │
+                                  └─────────────────┘      └─────────────────┘      └─────────────────┘
 ```
 
 ---
 
-## 🔄 Repair Workflow
+## 5. Project Folder Structure
 
-![Repair Workflow](screenshots/workflow.png)
-
-```
-[Customer]           [Admin]              [Technician]         [System]
-    │                   │                      │                   │
-    ├── Submit Request ─►│                      │                   │
-    │                   ├── Review & Assign ───►│                   │
-    │                   │                      ├── Inspect TV       │
-    │                   │                      ├── Create Estimate  │
-    │◄─── Estimate Notification ───────────────┤                   │
-    ├── Approve / Reject►│                      │                   │
-    │                   ├── Notify Technician ─►│                   │
-    │                   │                      ├── Repair In Progress
-    │                   │                      ├── Mark Completed   │
-    │                   │                      ├── Generate Invoice  │
-    │◄─── Invoice Notification ────────────────┤                   │
-    ├── Sign Invoice     │                      │                   │
-    ├── Download PDF     │                      │                   │
-    │                   ├── Close Request       │                   │
-    │                   │                      │         ✅ Done    │
+```text
+csk/
+├── api/
+│   └── index.js                      # Vercel serverless entry point
+├── public/
+│   ├── assets/
+│   │   └── logo.png                  # Brand transition logo
+│   ├── css/
+│   │   └── styles.css                # Complete responsive design system & themes
+│   ├── js/
+│   │   ├── config.js                 # App state, HTML escaping, date & validation utils
+│   │   ├── ui.js                     # Modals, toasts, loading buttons, pagination, theme
+│   │   ├── api.js                    # No-store fetch wrapper, Firebase init, SSE client
+│   │   ├── auth.js                   # Login, Email OTP login, Register OTP, Reset OTP
+│   │   ├── admin.js                  # Dashboard stats, users, requests, SMTP, logs
+│   │   ├── technician.js             # Assigned jobs, estimate & invoice modals
+│   │   ├── customer.js               # Tracker, complaints, digital signature, print
+│   │   └── main.js                   # Bootstrap, /api/auth/me check, routing
+│   └── index.html                    # SPA HTML shell
+├── screenshots/                      # Application screenshots & diagrams
+├── src/
+│   ├── config/
+│   │   ├── env.js                    # .env loader, ports, OTP & SMTP env defaults
+│   │   └── firebase.js               # Optional Firebase Admin/Client initialization
+│   ├── controllers/
+│   │   ├── authController.js
+│   │   ├── adminController.js
+│   │   ├── customerController.js
+│   │   ├── technicianController.js
+│   │   └── requestController.js
+│   ├── db/
+│   │   └── database.js               # Atomic JSON persistence, queue & schema self-heal
+│   ├── middleware/
+│   │   ├── auth.js                   # Live-DB JWT/Firebase token verification & RBAC
+│   │   └── errorHandler.js           # Async wrapper & unified JSON error responses
+│   ├── routes/
+│   │   ├── authRoutes.js
+│   │   ├── adminRoutes.js
+│   │   ├── customerRoutes.js
+│   │   ├── technicianRoutes.js
+│   │   └── requestRoutes.js
+│   ├── services/
+│   │   ├── otpService.js             # Secure OTP generation, HMAC hashing, expiry, limits
+│   │   ├── emailService.js           # Nodemailer SMTP, PDFKit invoices, emailLogs
+│   │   └── notificationService.js    # Role-based automated email dispatch & dedup
+│   ├── utils/
+│   │   ├── date.js                   # IST date formatting
+│   │   └── sse.js                    # SSE client registry & broadcast helper
+│   └── app.js                        # Express app wiring & middleware
+├── tests/
+│   └── app.test.js                   # End-to-end integration test suite
+├── .env.example                      # Environment variable template
+├── .gitignore
+├── db.json                           # Seed database template
+├── package.json
+├── Procfile
+├── server.js                         # Local/Node HTTP server entry point
+└── vercel.json
 ```
 
 ---
 
-## 🛠️ Technology Stack
+## 6. Prerequisites & Dependencies
 
-### Frontend
-| Technology | Purpose |
-|---|---|
-| **HTML5** | Semantic SPA structure — single `index.html` with section-based views |
-| **CSS3** | Custom properties (vars), glassmorphism, keyframe animations, neon glow |
-| **Vanilla JavaScript (ES2022)** | Full SPA router, DOM manipulation, Canvas API, Fetch API |
-| **Font Awesome 6** | Icon library (solid, regular, brands) |
-| **Google Fonts — Inter** | Modern sans-serif typography |
-| **Firebase JS SDK v10** | Client-side authentication integration |
+- **Node.js** `v18.0.0` or higher (tested on Node `v22.20.0`)
+- **npm** `v9+`
+- An active **SMTP account** (such as a Gmail account with 2-Step Verification and a 16-character App Password) for real-time OTP and email notifications.
 
-### Backend
-| Technology | Purpose |
-|---|---|
-| **Node.js 18+** | JavaScript runtime environment |
-| **Express.js 4.19** | HTTP server, REST API routing, middleware |
-| **bcryptjs 2.4** | Secure password hashing (salt rounds: 10) |
-| **jsonwebtoken 9.0** | JWT token generation & verification for session auth |
-| **nodemailer 9.0** | SMTP email delivery (welcome emails, notifications) |
-| **pdfkit 0.19** | Server-side PDF generation for signed invoices |
-| **firebase-admin 14** | Server-side Firebase Admin SDK for user sync |
-| **cors 2.8** | Cross-Origin Resource Sharing headers |
+### Production Dependencies (`package.json`)
 
-### Data & Services
-| Service | Purpose |
-|---|---|
-| **db.json** | Lightweight JSON flat-file database with auto-increment IDs |
-| **Firebase Authentication** | Cloud identity provider with email/password auth |
-| **Gmail / SMTP** | Transactional email delivery via Nodemailer |
-| **Server-Sent Events (SSE)** | Real-time server → client push notifications |
+| Package | Version | Purpose |
+|---|---|---|
+| `express` | `^4.19.2` | REST API server and static asset hosting |
+| `bcryptjs` | `^2.4.3` | Password hashing |
+| `jsonwebtoken` | `^9.0.2` | Stateless JWT session signing & verification |
+| `nodemailer` | `^9.0.1` | Real-time SMTP email delivery |
+| `pdfkit` | `^0.19.1` | Server-side PDF tax invoice generation |
+| `firebase-admin` | `^13.10.0` | Optional Firebase Auth token verification |
+| `cors` | `^2.8.5` | Cross-Origin Resource Sharing middleware |
 
 ---
 
-## 📦 Dependencies
+## 7. Installation Instructions
 
-```json
-{
-  "dependencies": {
-    "bcryptjs":       "^2.4.3",
-    "cors":           "^2.8.5",
-    "express":        "^4.19.2",
-    "firebase-admin": "^14.1.0",
-    "jsonwebtoken":   "^9.0.2",
-    "nodemailer":     "^9.0.1",
-    "pdfkit":         "^0.19.1"
-  }
-}
-```
-
-> **No build tools required.** No Webpack, Vite, or Babel — pure HTML/CSS/JS served statically.
-
----
-
-## 🏃 Quick Start
-
-### 1. Prerequisites
-- [Node.js v18+](https://nodejs.org/) installed
-- A Gmail account with an [App Password](https://support.google.com/accounts/answer/185833) (for email notifications)
-- A [Firebase project](https://console.firebase.google.com/) with Email/Password auth enabled
-
-### 2. Clone & Install
 ```bash
 git clone https://github.com/CHILKUR-DATTATHREYA/csk.git
 cd csk
 npm install
 ```
 
-### 3. Configure Firebase (optional)
-Replace `firebase-service-account.json` with your own Firebase service account key.
-Update the Firebase config object in `public/index.html` with your project credentials.
+---
 
-### 4. Start the Server
+## 8. Environment Variable Configuration
+
+Copy `.env.example` to `.env` in the project root and populate your credentials:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` | `3000` | HTTP server port |
+| `NODE_ENV` | `development` | Environment mode |
+| `APP_URL` | `http://localhost:3000` | Public base URL used in email links |
+| `JWT_SECRET` | *(required in prod)* | Secret key for signing JWTs and HMAC OTP hashes |
+| `LOCAL_DB_ONLY` | `1` | Set `1` to force local `db.json` storage |
+| `PERSISTENT_DIR` | *(optional)* | Persistent disk directory (e.g. `/data` on Railway) |
+| `CLOUD_DB_URL` | *(optional)* | Optional remote JSON store URL |
+| `OTP_EXPIRY_MINUTES` | `10` | OTP validity window in minutes |
+| `OTP_RESEND_COOLDOWN_SECONDS` | `30` | Minimum wait before resending an OTP |
+| `OTP_MAX_ATTEMPTS` | `5` | Maximum wrong OTP verification attempts |
+| `SMTP_HOST` | `smtp.gmail.com` | SMTP server hostname |
+| `SMTP_PORT` | `587` | SMTP port (`587` STARTTLS or `465` SSL) |
+| `SMTP_SECURE` | `false` | `true` for port `465`, `false` for `587` |
+| `SMTP_USER` | *(required)* | SMTP login email address |
+| `SMTP_PASS` | *(required)* | SMTP password or Gmail App Password |
+| `SMTP_FROM` | `CSK Electronics <...>` | Sender display header |
+| `ADMIN_EMAIL` | `cskelectronicservices@gmail.com` | Recipient for admin complaint alerts |
+
+---
+
+## 9. Frontend Setup & Execution
+
+The frontend requires **no build step or bundler**. Express serves `public/` directly:
+- Entry shell: `public/index.html`
+- Design system: `public/css/styles.css`
+- Scripts: `public/js/*.js`
+
+---
+
+## 10. Backend Setup & Execution
+
+The backend starts via `server.js`, which loads `src/config/env.js` and boots `src/app.js`:
+
 ```bash
 npm start
 ```
 
-> The application will be live at: **[http://localhost:3000](http://localhost:3000)**
+---
+
+## 11. Database Configuration
+
+- Locally, data is persisted atomically (temp-file write + rename) to `db.json`.
+- For container/PaaS deployments with mounted volumes (e.g. Railway), set `PERSISTENT_DIR=/data`.
+- Database collections: `users`, `requests`, `estimates`, `invoices`, `updates` (audit trail), `otpRecords` (HMAC-hashed OTPs), `emailLogs` (delivery status log), and `emailConfig`.
 
 ---
 
-## 👤 Demo Accounts (Default Credentials)
+## 12. Email & Real-Time OTP Configuration
 
-| Role | Email | Password |
-|:---|:---|:---|
-| 🔴 **Administrator** | `cskelectronicservices@gmail.com` | `admin123` |
-| 🟠 **Technician** | `tech1@csk.com` | `tech123` |
-| 🔵 **Customer** | `cust1@csk.com` | `cust123` |
+1. Enable **2-Step Verification** on your Gmail account.
+2. Generate an **App Password** at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
+3. Configure `SMTP_USER` and `SMTP_PASS` in `.env` (recommended) or via **Admin Dashboard → Settings Gear → Email & SMTP Settings**.
+4. Click **Send Test Email** in Admin Settings to verify live SMTP connectivity.
 
-> ⚠️ Change these credentials in production via the Admin → Manage Users panel.
-
----
-
-## 📁 Project Structure
-
-```
-csk/
-│
-├── 📄 server.js              # Express server — all REST API endpoints, SSE, auth
-├── 📄 db.js                  # JSON database helper (read/write/query/update)
-├── 📄 db.json                # Flat-file database (users, requests, estimates, invoices, audit logs)
-├── 📄 mailService.js         # Nodemailer email templates and sender functions
-├── 📄 package.json           # Node.js project manifest & dependency list
-│
-├── 📁 public/                # Static frontend (served by Express)
-│   ├── 📄 index.html         # Single HTML file — all views and modals
-│   ├── 📄 app.js             # Full SPA logic — router, API calls, DOM renders
-│   └── 📄 styles.css         # Complete design system — tokens, components, animations
-│
-└── 📁 screenshots/           # README documentation images
-    ├── 🖼️ banner.png
-    ├── 🖼️ login_page.png
-    ├── 🖼️ transition.png
-    ├── 🖼️ admin_dashboard.png
-    ├── 🖼️ technician_dashboard.png
-    ├── 🖼️ customer_dashboard.png
-    ├── 🖼️ signature.png
-    ├── 🖼️ architecture.png
-    └── 🖼️ workflow.png
-```
+> **Important:** OTP codes are never returned in API responses or auto-filled in the UI. If SMTP is unconfigured or unreachable, OTP endpoints return HTTP `503` and log the failure in `emailLogs`.
 
 ---
 
-## 🔐 Security
+## 13. API Documentation & Endpoints
 
-| Concern | Implementation |
-|---|---|
-| **Password Storage** | `bcryptjs` with 10 salt rounds — never stored in plaintext |
-| **Session Auth** | JWT tokens (1-hour expiry) validated on every protected API route |
-| **Firebase Auth** | Cloud-grade identity provider with email verification support |
-| **Admin-Only Routes** | Middleware checks `req.user.role === 'admin'` on all admin endpoints |
-| **CORS** | Configured to allow same-origin requests only in production |
-| **Audit Trail** | Every sensitive action (user create/delete, invoice generate) is logged with actor, timestamp |
+### Authentication (`/api/auth`)
 
----
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/auth/status` | Public | Firebase & auth configuration status |
+| `GET` | `/api/auth/me` | Authenticated | Validates live user existence and returns profile |
+| `POST` | `/api/auth/send-verification` | Public | Generates & emails 6-digit registration OTP |
+| `POST` | `/api/auth/register` | Public | Verifies OTP (or Google token) and registers customer |
+| `POST` | `/api/auth/send-login-otp` | Public | Emails 6-digit one-time login code to registered user |
+| `POST` | `/api/auth/verify-login-otp` | Public | Verifies login OTP and returns JWT |
+| `POST` | `/api/auth/login` | Public | Email/password or Firebase token sign-in |
+| `POST` | `/api/auth/forgot-password` | Public | Emails 6-digit password reset OTP |
+| `POST` | `/api/auth/reset-password` | Public | Verifies reset OTP and updates password |
+| `POST` | `/api/auth/change-password` | Authenticated | Updates password after verifying current password |
 
-## 📧 Email Notifications
+### Admin (`/api/admin`, requires `admin` role)
 
-Emails are sent automatically via **Nodemailer** in the following events:
-
-| Trigger | Recipient | Content |
+| Method | Endpoint | Description |
 |---|---|---|
-| Admin creates Technician | Technician | Welcome email with login credentials |
-| Admin creates Customer | Customer | Welcome email with login credentials |
-| Estimate submitted | Customer | Notification with estimate amount |
-| Estimate approved | Technician | Approval confirmation |
-| Invoice generated | Customer | Invoice ready notification |
+| `GET` | `/api/admin/stats` | Live counts of customers, technicians, repairs, and revenue |
+| `GET` | `/api/admin/users` | List all users (without password hashes) |
+| `POST` | `/api/admin/users` | Create customer or technician and email credentials |
+| `DELETE` | `/api/admin/users/:id` | Permanently delete user, clean related records, revoke access |
+| `GET` | `/api/admin/requests` | List all complaints with customer, tech, estimate & invoice |
+| `PATCH` | `/api/admin/requests/:id/status` | Manually update status and notify Customer/Tech/Admin |
+| `DELETE` | `/api/admin/requests/:id` | Permanently delete service request & linked estimate/invoice |
+| `POST` | `/api/admin/assign` | Assign/reassign technician and notify all roles |
+| `GET` | `/api/admin/email-logs` | View SMTP email delivery status logs (`sent` / `failed`) |
+| `GET/POST` | `/api/admin/email-config` | Read or update SMTP configuration |
+| `POST` | `/api/admin/email-config/test` | Verify SMTP connection and send test email |
+| `GET/DELETE` | `/api/admin/audit-logs` | View or delete system audit log entries |
 
-> Configure SMTP settings in **Admin Panel → Email Settings**.
+### Customer, Technician & Shared Requests
+
+| Method | Endpoint | Role | Description |
+|---|---|---|---|
+| `POST` | `/api/customer/request` | Customer | Raise complaint (emails Customer + Admin) |
+| `GET` | `/api/customer/requests` | Customer | List customer's complaints & history |
+| `POST` | `/api/customer/estimate/respond` | Customer | Approve/reject estimate (emails all 3 roles) |
+| `GET` | `/api/technician/requests` | Tech / Admin | List assigned repair jobs |
+| `POST` | `/api/technician/estimate` | Tech / Admin | Submit inspection estimate (emails all 3 roles) |
+| `POST` | `/api/technician/complete` | Tech / Admin | Generate PDF invoice & mark complete (emails all 3 roles) |
+| `GET` | `/api/requests/:id` | Authorized | Full request details, estimate, invoice, history |
+| `POST` | `/api/requests/:id/close` | Cust / Tech / Admin | Close resolved request (emails all 3 roles) |
+| `POST` | `/api/invoice/:id/sign` | Customer / Admin | Save digital signature & email signed PDF |
+| `GET` | `/api/notifications/sse` | Public Stream | Real-time SSE event stream |
 
 ---
 
-## 📊 Audit & Reporting
+## 14. Authentication & Role-Based Access
 
-The Admin's **Audit Report** tab tracks the complete interaction lifecycle:
+- **Customer**: Registers via real-time Email OTP (or Google Sign-In), submits complaints, tracks progress, approves/rejects estimates, digitally signs invoices, and closes resolved requests.
+- **Technician**: Views assigned jobs, submits inspection findings and cost estimates, completes repairs, and generates tax invoices.
+- **Admin**: Manages users (creation & permanent deletion), assigns/reassigns technicians, updates request statuses, monitors dashboard drill-downs, inspects audit trails & email delivery logs, and configures SMTP.
 
-| Column | Description |
+---
+
+## 15. Running the Application Locally
+
+```bash
+# 1. Configure .env from .env.example
+# 2. Start server with local JSON database
+npm run dev:local
+# Or standard start
+npm start
+```
+
+Open **[http://localhost:3000](http://localhost:3000)** in your browser.
+
+---
+
+## 16. Testing Instructions
+
+Run the automated end-to-end integration test suite:
+
+```bash
+npm test
+```
+
+The test suite verifies:
+- SMTP failure handling without OTP auto-fill or fallback leaks
+- Real-time Email OTP generation, validation, cooldown, single-use, and expiration
+- Passwordless Email OTP login and OTP password reset
+- Permanent user deletion, related record cleanup, JWT revocation, and disk persistence
+- Role-based automated email notifications across the full repair lifecycle with deduplication and PDF attachments
+
+---
+
+## 17. Application Screenshots
+
+| Login & Brand Showcase | Admin Dashboard |
 |---|---|
-| **Timestamp** | Exact date and time of the action |
-| **Actor** | Who performed the action (Admin / Technician / Customer) |
-| **Action** | What happened (Created, Removed, Updated, Approved, etc.) |
-| **Target** | Which record or user was affected |
-| **Details** | Additional context (e.g., old status → new status) |
+| ![Login Page](screenshots/login_page.png) | ![Admin Dashboard](screenshots/admin_dashboard.png) |
+
+| Customer Repair Tracker | Technician Dashboard |
+|---|---|
+| ![Customer Dashboard](screenshots/customer_dashboard.png) | ![Technician Dashboard](screenshots/technician_dashboard.png) |
+
+| Digital Signature Pad | Repair Workflow |
+|---|---|
+| ![Digital Signature](screenshots/signature.png) | ![Repair Workflow](screenshots/workflow.png) |
 
 ---
 
-## 📜 License
+## 18. Deployment Instructions
 
-This project is licensed under the **MIT License** — free to use, modify, and distribute.
+- **Vercel**: Uses `vercel.json` and `api/index.js`. Set environment variables (`JWT_SECRET`, `SMTP_*`, `ADMIN_EMAIL`, and optional `CLOUD_DB_URL` / `FIREBASE_*`) in Vercel Project Settings.
+- **Railway / Render / VPS**: Uses `Procfile` (`web: node server.js`). Mount a persistent volume and set `PERSISTENT_DIR=/data` along with `LOCAL_DB_ONLY=1` and `SMTP_*` environment variables.
+
+---
+
+## 19. Troubleshooting & Common Issues
+
+| Issue | Resolution |
+|---|---|
+| **`535 BadCredentials` on Gmail SMTP** | Use a Gmail **App Password** (16 characters) instead of your normal Google account password, and ensure 2-Step Verification is enabled. |
+| **OTP email not arriving** | Check **Admin → Email Logs** for delivery errors, verify `SMTP_USER` / `SMTP_PASS` in `.env` or Admin Email Settings, and check the Spam folder. |
+| **Deleted user token still cached in browser** | On reload, `/api/auth/me` checks live database presence and automatically clears `localStorage` if the account was deleted. |
+| **Port `3000` already in use** | Set `PORT=3001` in `.env` and restart the server. |
 
 ---
 
 <div align="center">
 
-Developed with ❤️ by **[CHILKUR DATTATHREYA](https://github.com/CHILKUR-DATTATHREYA)**
-
-[![GitHub](https://img.shields.io/badge/GitHub-CHILKUR--DATTATHREYA-181717?style=for-the-badge&logo=github)](https://github.com/CHILKUR-DATTATHREYA)
-
-*CSK Electronics © 2025 — Empowering TV Repair with Technology*
+Developed by **[CHILKUR DATTATHREYA](https://github.com/CHILKUR-DATTATHREYA)** &bull; CSK Electronics Services
 
 </div>

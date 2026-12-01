@@ -1,7 +1,19 @@
+# Dependencies
 node_modules/
-# db.json is committed as the seed file for Vercel (live data is in cloud)
-*.log
+
+# Environment & Secrets
 .env
+.env.local
+.env.*.local
 firebase-service-account.json
 public/firebase-config.json
 public/firebase-config-temp.json
+
+# Logs & Runtime
+*.log
+npm-debug.log*
+*.tmp
+
+# OS / Editor
+.DS_Store
+Thumbs.db

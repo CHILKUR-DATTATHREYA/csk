@@ -2074,4 +2074,205 @@ input:focus, select:focus, textarea:focus {
   }
 }
 
+/* ========================================================
+   UI/UX POLISH: ROLE PILLS, PAGINATION, EMPTY STATES & FILTERS
+   ======================================================== */
+
+.role-pill {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.role-admin {
+  background-color: #dbeafe;
+  color: #1e40af;
+}
+
+.role-technician {
+  background-color: #ccfbf1;
+  color: #0f766e;
+}
+
+.role-customer {
+  background-color: #fef3c7;
+  color: #b45309;
+}
+
+.role-user {
+  background-color: var(--accent-blue-light);
+  color: var(--accent-blue);
+}
+
+.badge-danger-solid {
+  background-color: var(--accent-danger-light);
+  color: var(--accent-danger);
+}
+
+.btn-danger-sm {
+  background-color: #ffe4e6;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.btn-danger-sm:hover {
+  background-color: #fecdd3;
+  transform: translateY(-1px);
+}
+
+.table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.table-select {
+  padding: 0.5rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.pagination-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.9rem 1.5rem;
+  border-top: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.pagination-info {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.pagination-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.btn-page {
+  padding: 0.35rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.btn-page:hover:not(:disabled) {
+  background-color: var(--accent-blue-light);
+  border-color: var(--accent-blue);
+  color: var(--accent-blue);
+}
+
+.btn-page:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.empty-state-cell {
+  padding: 3rem 1.5rem !important;
+  text-align: center;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--text-secondary);
+}
+
+.empty-state i {
+  font-size: 2rem;
+  opacity: 0.45;
+  margin-bottom: 0.25rem;
+}
+
+.empty-state-title {
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.empty-state-sub {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.otp-code-input {
+  text-align: center !important;
+  font-size: 1.6rem !important;
+  letter-spacing: 0.5rem !important;
+  font-weight: 700 !important;
+  font-family: monospace !important;
+}
+
+.otp-expiry-note {
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: -0.5rem;
+  margin-bottom: 1rem;
+  font-weight: 500;
+}
+
+.admin-actions-cell {
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+@media (max-width: 768px) {
+  .table-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  .table-toolbar {
+    width: 100%;
+  }
+  .table-search,
+  .table-search input,
+  .table-select {
+    width: 100%;
+  }
+  .view-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  .view-header button {
+    width: 100% !important;
+  }
+}
+
+
 

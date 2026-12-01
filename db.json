@@ -233,10 +233,12 @@
     "smtpHost": "smtp.gmail.com",
     "smtpPort": 587,
     "smtpSecure": false,
-    "smtpUser": "cskelectronicservices@gmail.com",
-    "smtpPass": "wuvo fnhb jrgi lnwr",
+    "smtpUser": "",
+    "smtpPass": "",
     "defaultFrom": "CSK Electronics <cskelectronicservices@gmail.com>",
     "defaultAdminEmail": "cskelectronicservices@gmail.com"
   },
+  "otpRecords": [],
+  "emailLogs": [],
   "auditLogs": []
 }

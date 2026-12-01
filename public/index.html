@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CSK Electronics - TV Repair & Service System</title>
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="css/styles.css?v=4">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
@@ -13,7 +13,7 @@
   <div id="intro-screen">
     <div class="intro-content">
       <div class="intro-logo">CSK Electronics Services</div>
-      <div class="intro-subtitle">Precision TV Repair & Restoration</div>
+      <div class="intro-subtitle">Precision TV Repair &amp; Restoration</div>
       <div class="intro-loader"></div>
     </div>
   </div>
@@ -21,7 +21,7 @@
   <!-- LOGIN SUCCESS TRANSITION OVERLAY -->
   <div id="login-transition-overlay" class="login-transition-overlay">
     <div class="transition-logo-container">
-      <img src="logo.png?v=2" alt="CSK Electronics Logo" class="transition-logo">
+      <img src="assets/logo.png?v=2" alt="CSK Electronics Logo" class="transition-logo">
       <div class="transition-spinner"></div>
       <p class="transition-text">Connecting to Secure Session...</p>
     </div>
@@ -251,9 +251,20 @@
           <div class="table-card">
             <div class="table-header">
               <h3>All Repair Requests</h3>
-              <div class="table-search">
-                <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="text" id="search-admin-requests" placeholder="Search by Brand, Model, Customer..." onkeyup="filterAdminRequests()">
+              <div class="table-toolbar">
+                <div class="table-search">
+                  <i class="fa-solid fa-magnifying-glass"></i>
+                  <input type="text" id="search-admin-requests" placeholder="Search ID, Brand, Customer..." onkeyup="filterAdminRequests()">
+                </div>
+                <select id="filter-admin-request-status" class="table-select" onchange="filterAdminRequests()">
+                  <option value="all">All Statuses</option>
+                  <option value="New">New</option>
+                  <option value="Assigned">Assigned</option>
+                  <option value="Waiting Customer Approval">Waiting Approval</option>
+                  <option value="Repair In Progress">Repair In Progress</option>
+                  <option value="Invoice Generated">Invoice Generated</option>
+                  <option value="Closed">Closed</option>
+                </select>
               </div>
             </div>
             <table id="admin-requests-table">
@@ -261,7 +272,7 @@
                 <tr>
                   <th>Request ID</th>
                   <th>Customer Name</th>
-                  <th>TV Brand & Model</th>
+                  <th>TV Brand &amp; Model</th>
                   <th>Problem Description</th>
                   <th>Assigned Tech</th>
                   <th>Status</th>
@@ -272,6 +283,7 @@
                 <!-- Populated dynamically -->
               </tbody>
             </table>
+            <div id="admin-requests-pagination" class="pagination-bar"></div>
           </div>
         </div>
 
@@ -286,7 +298,22 @@
 
           <div class="table-card">
             <div class="table-header">
-              <h3>Registered Users</h3>
+              <div style="display:flex; align-items:center; gap:0.75rem;">
+                <h3>Registered Users</h3>
+                <span id="admin-users-total-count" class="role-pill role-user">0 Users</span>
+              </div>
+              <div class="table-toolbar">
+                <div class="table-search">
+                  <i class="fa-solid fa-magnifying-glass"></i>
+                  <input type="text" id="search-admin-users" placeholder="Search Name, Email, Phone..." onkeyup="filterAdminUsers()">
+                </div>
+                <select id="filter-admin-user-role" class="table-select" onchange="filterAdminUsers()">
+                  <option value="all">All Roles</option>
+                  <option value="customer">Customer</option>
+                  <option value="technician">Technician</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
             </div>
             <table id="admin-users-table">
               <thead>
@@ -305,6 +332,7 @@
                 <!-- Populated dynamically -->
               </tbody>
             </table>
+            <div id="admin-users-pagination" class="pagination-bar"></div>
           </div>
         </div>
 
@@ -432,6 +460,54 @@
           </div>
         </div>
 
+        <!-- Admin Email Delivery Logs -->
+        <div id="view-admin-email-logs" class="view-section">
+          <div class="view-header">
+            <h2>Email Delivery Logs</h2>
+            <button class="btn-primary" style="width: auto;" onclick="loadAdminEmailLogs()">
+              <i class="fa-solid fa-arrows-rotate" style="margin-right: 0.5rem;"></i>Refresh Email Logs
+            </button>
+          </div>
+          <div class="table-card">
+            <div class="table-header">
+              <h3>Automated Notification &amp; OTP Delivery History</h3>
+              <div class="table-toolbar">
+                <div class="table-search">
+                  <i class="fa-solid fa-magnifying-glass"></i>
+                  <input type="text" id="search-email-logs" placeholder="Search recipient, subject, request..." onkeyup="filterEmailLogs()">
+                </div>
+                <select id="filter-email-role" class="table-select" onchange="filterEmailLogs()">
+                  <option value="all">All Roles</option>
+                  <option value="customer">Customer</option>
+                  <option value="technician">Technician</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <select id="filter-email-status" class="table-select" onchange="filterEmailLogs()">
+                  <option value="all">All Statuses</option>
+                  <option value="sent">Sent</option>
+                  <option value="failed">Failed</option>
+                </select>
+              </div>
+            </div>
+            <table id="admin-email-logs-table">
+              <thead>
+                <tr>
+                  <th>Timestamp (IST)</th>
+                  <th>Event</th>
+                  <th>Recipient</th>
+                  <th>Role</th>
+                  <th>Subject / Error</th>
+                  <th>Delivery</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Populated dynamically -->
+              </tbody>
+            </table>
+            <div id="admin-email-logs-pagination" class="pagination-bar"></div>
+          </div>
+        </div>
+
         <!-- Admin Audit Report -->
         <div id="view-admin-audit-report" class="view-section">
           <div class="view-header">
@@ -445,13 +521,13 @@
 
           <div class="table-card">
             <div class="table-header" style="flex-wrap: wrap; gap: 1rem;">
-              <h3>Interaction Lifecycle & Activity Audit Logs</h3>
-              <div style="display: flex; gap: 1rem; align-items: center; margin-left: auto;">
-                <div class="table-search" style="margin: 0; min-width: 250px;">
+              <h3>Interaction Lifecycle &amp; Activity Audit Logs</h3>
+              <div class="table-toolbar">
+                <div class="table-search">
                   <i class="fa-solid fa-magnifying-glass"></i>
-                  <input type="text" id="search-audit-logs" placeholder="Search by Request ID, Actor, or Notes..." onkeyup="filterAuditLogs()">
+                  <input type="text" id="search-audit-logs" placeholder="Search Request ID, Actor, or Notes..." onkeyup="filterAuditLogs()">
                 </div>
-                <select id="filter-audit-role" onchange="filterAuditLogs()" style="padding: 0.5rem 1rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-family: inherit;">
+                <select id="filter-audit-role" class="table-select" onchange="filterAuditLogs()">
                   <option value="all">All Actors</option>
                   <option value="Admin">Admin</option>
                   <option value="Technician">Technician</option>
@@ -475,6 +551,7 @@
                 <!-- Populated dynamically -->
               </tbody>
             </table>
+            <div id="admin-audit-pagination" class="pagination-bar"></div>
           </div>
         </div>
 
@@ -512,6 +589,10 @@
           <div class="table-card">
             <div class="table-header">
               <h3>Your Service Requests</h3>
+              <div class="table-search">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="search-tech-requests" placeholder="Search assigned jobs..." onkeyup="renderTechRequestsTable()">
+              </div>
             </div>
             <table id="tech-requests-table">
               <thead>
@@ -612,7 +693,11 @@
           <!-- Customer Service Request History -->
           <div class="table-card">
             <div class="table-header">
-              <h3>Your Service Requests & Invoices</h3>
+              <h3>Your Service Requests &amp; Invoices</h3>
+              <div class="table-search">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="search-customer-requests" placeholder="Search requests..." onkeyup="renderCustomerRequestsTable()">
+              </div>
             </div>
             <table id="customer-requests-table">
               <thead>
@@ -1179,23 +1264,60 @@
 
   <!-- MODAL: CONFIRM DELETE USER -->
   <div id="modal-confirm-delete" class="modal">
-    <div class="modal-card" style="max-width: 400px;">
+    <div class="modal-card" style="max-width: 420px;">
       <div class="modal-header">
-        <h3><i class="fa-solid fa-triangle-exclamation" style="color: var(--accent-danger); margin-right: 0.5rem;"></i>Confirm Removal</h3>
+        <h3><i class="fa-solid fa-triangle-exclamation" style="color: var(--accent-danger); margin-right: 0.5rem;"></i>Confirm Permanent Deletion</h3>
         <button class="btn-icon" onclick="closeModal('modal-confirm-delete')" style="width: 32px; height: 32px;"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="modal-body">
         <p id="confirm-delete-message" style="margin-bottom: 1rem; color: var(--text-primary); font-size: 0.95rem; font-weight: 500;">
-          Are you sure you want to remove this user?
+          Are you sure you want to permanently remove this user?
         </p>
-        <p style="color: var(--text-secondary); font-size: 0.85rem; line-height: 1.4;">
-          This action will immediately revoke their access to log in to the platform.
+        <p style="color: var(--text-secondary); font-size: 0.85rem; line-height: 1.45;">
+          This user will be permanently deleted from the database, their access will be immediately revoked, and all associated requests or assignments will be updated/cleaned automatically. This cannot be undone.
         </p>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-secondary" onclick="closeModal('modal-confirm-delete')">Cancel</button>
-        <button type="button" id="confirm-delete-btn" class="btn-primary" style="background-color: var(--accent-danger); border-color: var(--accent-danger); width: auto;">Confirm Remove</button>
+        <button type="button" id="confirm-delete-btn" class="btn-primary" style="background-color: var(--accent-danger); border-color: var(--accent-danger); width: auto;">Permanently Delete</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADMIN UPDATE REQUEST STATUS -->
+  <div id="modal-admin-status" class="modal">
+    <div class="modal-card" style="max-width: 440px;">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-pen-to-square" style="color: var(--accent-blue); margin-right: 0.5rem;"></i>Update Status — <span id="status-update-info-id">REQ</span></h3>
+        <button class="btn-icon" onclick="closeModal('modal-admin-status')" style="width: 32px; height: 32px;"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="admin-status-form">
+        <input type="hidden" id="status-update-request-id">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="status-update-select">New Request Status</label>
+            <select id="status-update-select" required>
+              <option value="New">New</option>
+              <option value="Assigned">Assigned</option>
+              <option value="Inspection Completed">Inspection Completed</option>
+              <option value="Waiting Customer Approval">Waiting Customer Approval</option>
+              <option value="Approved">Approved</option>
+              <option value="Repair In Progress">Repair In Progress</option>
+              <option value="Repair Completed">Repair Completed</option>
+              <option value="Invoice Generated">Invoice Generated</option>
+              <option value="Closed">Closed</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="status-update-note">Update Note (Sent in Email Notifications)</label>
+            <textarea id="status-update-note" placeholder="Optional note explaining the status update..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" onclick="closeModal('modal-admin-status')">Cancel</button>
+          <button type="submit" class="btn-primary" style="width: auto;">Save &amp; Notify</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -1260,18 +1382,21 @@
       <form id="login-form">
         <div class="form-group">
           <label for="login-email">Email Address</label>
-          <input type="email" id="login-email" required placeholder="name@csk.com">
+          <input type="email" id="login-email" required placeholder="name@example.com">
         </div>
         <div class="form-group" style="margin-bottom: 0.5rem;">
           <label for="login-password">Password</label>
           <input type="password" id="login-password" required placeholder="••••••••">
         </div>
-        <div class="form-group" style="text-align: right; margin-bottom: 1.5rem;">
+        <div class="form-group" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
+          <a href="#" onclick="showOtpLoginForm(event)" style="color: var(--accent-blue); text-decoration: none; font-size: 0.85rem; font-weight: 600;">
+            <i class="fa-solid fa-envelope-open-text"></i> Login with Email OTP
+          </a>
           <a href="#" onclick="showForgotPasswordForm(event)" class="forgot-password-link" style="color: var(--accent-blue); text-decoration: none; font-size: 0.85rem; font-weight: 500;">Forgot Password?</a>
         </div>
-        <button type="submit" class="btn-primary" style="margin-bottom: 1rem;">Sign In</button>
+        <button type="submit" id="login-submit-btn" class="btn-primary" style="margin-bottom: 1rem;">Sign In</button>
         
-        <div class="auth-divider" style="display: flex; align-items: center; text-align: center; margin: 1.5rem 0; color: var(--text-secondary); font-size: 0.85rem;">
+        <div class="auth-divider" style="display: flex; align-items: center; text-align: center; margin: 1.25rem 0; color: var(--text-secondary); font-size: 0.85rem;">
           <span style="flex: 1; border-bottom: 1px solid var(--border-color);"></span>
           <span style="padding: 0 10px; font-weight: 500;">OR</span>
           <span style="flex: 1; border-bottom: 1px solid var(--border-color);"></span>
@@ -1282,22 +1407,78 @@
         </button>
       </form>
 
-      <!-- Forgot Password Form -->
+      <!-- Login via Real-Time Email OTP Form -->
+      <form id="login-otp-form" style="display: none;" onsubmit="handleVerifyLoginOtp(event)">
+        <div id="login-otp-step-email">
+          <div style="margin-bottom: 1.25rem; text-align: center; color: var(--text-secondary); font-size: 0.9rem;">
+            Enter your registered email address to receive a one-time 6-digit login code.
+          </div>
+          <div class="form-group">
+            <label for="login-otp-email">Registered Email Address</label>
+            <input type="email" id="login-otp-email" required placeholder="name@example.com">
+          </div>
+          <button type="button" id="login-otp-send-btn" class="btn-primary" style="margin-bottom: 1rem;" onclick="sendLoginOtpCode()">Send Login OTP</button>
+        </div>
+
+        <div id="login-otp-step-verify" style="display: none;">
+          <div style="margin-bottom: 1.25rem; text-align: center; color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5;">
+            Enter the 6-digit OTP sent to <strong id="login-otp-email-target" style="color: var(--accent-blue);"></strong>.
+          </div>
+          <div class="form-group">
+            <label for="login-otp-code" style="text-align: center; display: block;">6-Digit Login OTP</label>
+            <input type="text" id="login-otp-code" class="otp-code-input" placeholder="••••••" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
+          </div>
+          <div id="login-otp-expiry" class="otp-expiry-note"></div>
+          <button type="submit" id="login-otp-verify-btn" class="btn-primary" style="margin-bottom: 1rem;">Verify OTP &amp; Sign In</button>
+          <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 0.75rem;">
+            <a href="#" onclick="showOtpLoginForm(event)" style="color: var(--text-secondary); text-decoration: none;"><i class="fa-solid fa-arrow-left"></i> Change Email</a>
+            <a href="#" id="login-otp-resend-link" onclick="event.preventDefault(); sendLoginOtpCode();" style="color: var(--accent-blue); text-decoration: none; font-weight: 500;"><i class="fa-solid fa-rotate-right"></i> Resend OTP</a>
+          </div>
+        </div>
+
+        <div style="text-align: center; margin-top: 0.5rem;">
+          <a href="#" onclick="cancelOtpLogin(event)" style="color: var(--text-secondary); text-decoration: none; font-size: 0.9rem; font-weight: 500;"><i class="fa-solid fa-arrow-left"></i> Back to Password Login</a>
+        </div>
+      </form>
+
+      <!-- Forgot Password Form (Real-time OTP Reset) -->
       <form id="forgot-password-form" style="display: none;" onsubmit="handleForgotPassword(event)">
-        <div style="margin-bottom: 1.5rem; text-align: center; color: var(--text-secondary); font-size: 0.9rem;">
-          Enter your email address and we will send a temporary password to your registered email and mobile number.
+        <div id="forgot-step-email">
+          <div style="margin-bottom: 1.25rem; text-align: center; color: var(--text-secondary); font-size: 0.9rem;">
+            Enter your registered email address to receive a 6-digit verification code for resetting your password.
+          </div>
+          <div class="form-group">
+            <label for="forgot-email">Email Address</label>
+            <input type="email" id="forgot-email" required placeholder="name@example.com">
+          </div>
+          <button type="button" id="forgot-send-btn" class="btn-primary" style="margin-bottom: 1rem;" onclick="sendPasswordResetOtp()">Send Reset OTP</button>
         </div>
-        <div class="form-group">
-          <label for="forgot-email">Email Address</label>
-          <input type="email" id="forgot-email" required placeholder="name@csk.com">
+
+        <div id="forgot-step-verify" style="display: none;">
+          <div style="margin-bottom: 1.25rem; text-align: center; color: var(--text-secondary); font-size: 0.9rem;">
+            Enter the 6-digit OTP sent to <strong id="forgot-email-target" style="color: var(--accent-blue);"></strong> and choose a new password.
+          </div>
+          <div class="form-group">
+            <label for="forgot-otp-code" style="text-align: center; display: block;">6-Digit OTP Code</label>
+            <input type="text" id="forgot-otp-code" class="otp-code-input" placeholder="••••••" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
+          </div>
+          <div id="forgot-otp-expiry" class="otp-expiry-note"></div>
+          <div class="form-group">
+            <label for="forgot-new-password">New Password</label>
+            <input type="password" id="forgot-new-password" placeholder="Minimum 6 characters">
+          </div>
+          <button type="submit" id="forgot-reset-btn" class="btn-primary" style="margin-bottom: 1rem;">Verify OTP &amp; Reset Password</button>
+          <div style="display: flex; justify-content: flex-end; font-size: 0.85rem; margin-bottom: 0.75rem;">
+            <a href="#" id="forgot-resend-link" onclick="event.preventDefault(); sendPasswordResetOtp();" style="color: var(--accent-blue); text-decoration: none; font-weight: 500;"><i class="fa-solid fa-rotate-right"></i> Resend OTP</a>
+          </div>
         </div>
-        <button type="submit" class="btn-primary" style="margin-bottom: 1rem;">Reset Password</button>
+
         <div style="text-align: center; margin-top: 0.5rem;">
           <a href="#" onclick="cancelForgotPassword(event)" style="color: var(--text-secondary); text-decoration: none; font-size: 0.9rem; font-weight: 500;"><i class="fa-solid fa-arrow-left"></i> Back to Login</a>
         </div>
       </form>
 
-      <!-- Register Form (Two-step verification flow) -->
+      <!-- Register Form (Two-step real-time Email OTP flow) -->
       <form id="register-form" style="display: none;">
         <!-- Step 1: Registration Details -->
         <div id="register-step-details">
@@ -1307,7 +1488,7 @@
           </div>
           <div class="form-group">
             <label for="reg-email">Email Address</label>
-            <input type="email" id="reg-email" placeholder="john@example.com">
+            <input type="email" id="reg-email" placeholder="john@gmail.com">
           </div>
           <div class="form-group">
             <label for="reg-phone">Phone Number</label>
@@ -1315,7 +1496,7 @@
           </div>
           <div class="form-group">
             <label for="reg-address">Detailed Address</label>
-            <textarea id="reg-address" placeholder="123 Main St, Bangalore"></textarea>
+            <textarea id="reg-address" placeholder="123 Main St, Hyderabad"></textarea>
           </div>
           <div class="form-group">
             <label for="reg-password">Password</label>
@@ -1324,19 +1505,20 @@
           <button type="button" id="reg-send-code-btn" class="btn-primary" onclick="sendVerificationCode()">Send Verification Code</button>
         </div>
 
-        <!-- Step 2: Email OTP Code Verification -->
+        <!-- Step 2: Email OTP Code Verification (Manual entry required) -->
         <div id="register-step-otp" style="display: none;">
-          <div style="margin-bottom: 1.5rem; text-align: center; color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5;">
-            A 6-digit verification code has been sent to <strong id="verification-email-target" style="color: var(--accent-blue);"></strong>. Please check your inbox and enter the code below to complete registration.
+          <div style="margin-bottom: 1.25rem; text-align: center; color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5;">
+            A 6-digit verification code has been sent to <strong id="verification-email-target" style="color: var(--accent-blue);"></strong>. Please check your inbox and enter the code manually below.
           </div>
           <div class="form-group">
             <label for="reg-otp" style="text-align: center; display: block; margin-bottom: 0.75rem;">6-Digit OTP Code</label>
-            <input type="text" id="reg-otp" placeholder="••••••" maxlength="6" style="text-align: center; font-size: 1.6rem; letter-spacing: 0.5rem; font-weight: 700; font-family: monospace;">
+            <input type="text" id="reg-otp" class="otp-code-input" placeholder="••••••" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
           </div>
-          <button type="submit" id="reg-verify-btn" class="btn-primary" style="margin-bottom: 1.25rem;">Verify & Register Account</button>
+          <div id="reg-otp-expiry" class="otp-expiry-note"></div>
+          <button type="submit" id="reg-verify-btn" class="btn-primary" style="margin-bottom: 1.25rem;">Verify &amp; Register Account</button>
           <div style="display: flex; justify-content: space-between; font-size: 0.85rem; padding: 0 0.25rem;">
             <a href="#" onclick="backToRegDetails(event)" style="color: var(--text-secondary); text-decoration: none; font-weight: 500;"><i class="fa-solid fa-arrow-left"></i> Edit Details</a>
-            <a href="#" onclick="resendVerificationCode(event)" style="color: var(--accent-blue); text-decoration: none; font-weight: 500;"><i class="fa-solid fa-rotate-right"></i> Resend Code</a>
+            <a href="#" id="reg-resend-link" onclick="resendVerificationCode(event)" style="color: var(--accent-blue); text-decoration: none; font-weight: 500;"><i class="fa-solid fa-rotate-right"></i> Resend Code</a>
           </div>
         </div>
       </form>
@@ -1422,6 +1604,14 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 
-  <script src="app.js?v=16"></script>
+  <!-- Modular Frontend Scripts -->
+  <script src="js/config.js?v=1"></script>
+  <script src="js/ui.js?v=1"></script>
+  <script src="js/api.js?v=1"></script>
+  <script src="js/auth.js?v=1"></script>
+  <script src="js/admin.js?v=1"></script>
+  <script src="js/technician.js?v=1"></script>
+  <script src="js/customer.js?v=1"></script>
+  <script src="js/main.js?v=1"></script>
 </body>
 </html>
