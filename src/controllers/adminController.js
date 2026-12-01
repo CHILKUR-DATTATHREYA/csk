@@ -104,14 +104,18 @@ async function createUser(req, res) {
 
   if (firebaseConfig.useFirebase && firebaseConfig.firebaseAuth) {
     try {
-      const createParams = { email, password, displayName: name };
-      const cleanedPhone = (phone || '').replace(/\D/g, '');
-      if (cleanedPhone.length === 10) {
-        createParams.phoneNumber = `+91${cleanedPhone}`;
-      }
-      await firebaseConfig.firebaseAuth.createUser(createParams);
+      await firebaseConfig.firebaseAuth.createUser({
+        email,
+        password,
+        displayName: name
+      });
     } catch (fbErr) {
-      return res.status(400).json({ error: 'Firebase registration failed: ' + fbErr.message });
+      if (fbErr.code === 'auth/email-already-exists') {
+        const fbUser = await firebaseConfig.firebaseAuth.getUserByEmail(email);
+        await firebaseConfig.firebaseAuth.updateUser(fbUser.uid, { password, displayName: name });
+      } else {
+        return res.status(400).json({ error: 'Firebase registration failed: ' + fbErr.message });
+      }
     }
   }
 

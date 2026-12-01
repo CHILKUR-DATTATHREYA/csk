@@ -162,6 +162,21 @@ async function verifySmtpConnection() {
   }
 }
 
+function htmlToPlainText(html) {
+  return String(html || '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|tr|h[1-6]|li)>/gi, '\n')
+    .replace(/<\/td>/gi, ' | ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 /**
  * Sends a real email via Nodemailer and logs delivery status in emailLogs.
  * Throws if SMTP is unconfigured or delivery fails (never mocks OTPs).
@@ -215,11 +230,14 @@ async function sendMail({
       ? config.smtpHost
       : await resolveSmtpHost(config.smtpHost);
     const transporter = createTransporter(config, resolvedHost);
+    const text = htmlToPlainText(html);
 
     const info = await transporter.sendMail({
       from,
+      replyTo: config.smtpUser || undefined,
       to: to.trim(),
       subject,
+      text,
       html,
       attachments
     });
