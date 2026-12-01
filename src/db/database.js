@@ -133,7 +133,7 @@ function initDb() {
     fs.mkdirSync(dir, { recursive: true });
   }
 
-  const bundleSeedPath = path.join(ROOT_DIR, 'db.json');
+  const bundleSeedPath = path.join(__dirname, '..', '..', 'db.json');
   if (!customDbPath && targetPath !== bundleSeedPath && fs.existsSync(bundleSeedPath)) {
     try {
       fs.copyFileSync(bundleSeedPath, targetPath);

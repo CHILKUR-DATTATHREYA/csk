@@ -4,7 +4,6 @@ const path = require('path');
 const express = require('express');
 const cors = require('cors');
 
-const { ROOT_DIR } = require('./config/env');
 const firebaseConfig = require('./config/firebase');
 const db = require('./db/database');
 const { registerClient } = require('./utils/sse');
@@ -40,7 +39,7 @@ app.get('/api/firebase-config', serveFirebaseConfig);
 app.get('/firebase-config.json', serveFirebaseConfig);
 
 // Static frontend assets
-app.use(express.static(path.join(ROOT_DIR, 'public')));
+app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // Database synchronization middleware for serverless / optional cloud sync
 app.use(async (req, res, next) => {
@@ -101,7 +100,7 @@ app.use('/api', (req, res) => {
 
 // SPA Fallback
 app.get('*', (req, res) => {
-  res.sendFile(path.join(ROOT_DIR, 'public', 'index.html'));
+  res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
 });
 
 // Centralized Error Handler
