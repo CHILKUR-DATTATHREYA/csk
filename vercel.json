@@ -3,6 +3,9 @@
   "functions": {
     "api/index.js": {
       "includeFiles": "{public/**,db.json}"
+    },
+    "server.js": {
+      "includeFiles": "{public/**,db.json}"
     }
   },
   "rewrites": [
