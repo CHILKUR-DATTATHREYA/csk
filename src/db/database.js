@@ -7,6 +7,7 @@ const http = require('http');
 const https = require('https');
 const bcrypt = require('bcryptjs');
 const { ROOT_DIR, getSmtpEnvDefaults } = require('../config/env');
+const firebaseConfig = require('../config/firebase');
 
 let mem = null;
 let dirty = false;
@@ -78,7 +79,6 @@ function createSeedData() {
   const salt = bcrypt.genSaltSync(10);
   const smtpDefaults = getSmtpEnvDefaults();
   const adminPassword = process.env.DEFAULT_ADMIN_PASSWORD || 'csk123';
-  const techPassword = process.env.DEFAULT_TECH_PASSWORD || 'kumar123';
 
   return {
     emailConfig: {
@@ -99,16 +99,6 @@ function createSeedData() {
         role: 'admin',
         phone: '7075750640, 7981785948',
         address: 'Service Center, Kothapet, Nagole, Hyderabad'
-      },
-      {
-        id: 'u-0a7d3575',
-        email: 'dattathreyachilkur@gmail.com',
-        passwordHash: bcrypt.hashSync(techPassword, salt),
-        name: 'KUMAR',
-        role: 'technician',
-        phone: '7075750640',
-        address: '',
-        specialization: 'MOTHER BOARD'
       }
     ],
     requests: [],
@@ -161,11 +151,24 @@ function writeAtomic(targetPath, payloadObj) {
   fs.renameSync(tmpPath, targetPath);
 }
 
+function isLocalOnly() {
+  return process.env.LOCAL_DB_ONLY === 'true' || process.env.LOCAL_DB_ONLY === '1';
+}
+
+function getFirestoreDoc() {
+  if (isLocalOnly() || !firebaseConfig.firestoreDb) return null;
+  return firebaseConfig.firestoreDb.collection('csk_system').doc('database');
+}
+
 function getCloudUrl() {
-  if (process.env.LOCAL_DB_ONLY === 'true' || process.env.LOCAL_DB_ONLY === '1') {
+  if (isLocalOnly()) {
     return null;
   }
   return process.env.CLOUD_DB_URL || null;
+}
+
+function hasRemotePersistence() {
+  return Boolean(getFirestoreDoc() || getCloudUrl());
 }
 
 function requestJson(urlStr, method = 'GET', payload = null) {
@@ -200,13 +203,41 @@ function requestJson(urlStr, method = 'GET', payload = null) {
 }
 
 /**
- * Pulls latest state from disk (and optional CLOUD_DB_URL if configured and not dirty).
+ * Pulls latest state from Firestore, optional CLOUD_DB_URL, or local disk.
  */
 function pullLatest() {
   syncQueue = syncQueue.then(async () => {
     initDb();
+    if (dirty || isLocalOnly()) {
+      return getData();
+    }
+
+    const fsDoc = getFirestoreDoc();
+    if (fsDoc) {
+      try {
+        const snap = await fsDoc.get();
+        if (snap.exists) {
+          const valid = ensureStructure(snap.data());
+          if (valid) {
+            mem = valid;
+            dirty = false;
+            writeAtomic(getDbPath(), valid);
+            return mem;
+          }
+        } else {
+          // First-time seed into Firestore from local db.json
+          const seed = getData();
+          await fsDoc.set(JSON.parse(JSON.stringify(seed)));
+          dirty = false;
+          return mem;
+        }
+      } catch (err) {
+        console.warn('[DB] Firestore pull skipped, using local storage:', err.message);
+      }
+    }
+
     const cloudUrl = getCloudUrl();
-    if (!cloudUrl || dirty) {
+    if (!cloudUrl) {
       return getData();
     }
 
@@ -231,13 +262,29 @@ function pullLatest() {
 }
 
 /**
- * Flushes dirty state to disk and optional CLOUD_DB_URL.
+ * Flushes dirty state to disk and Firestore / optional CLOUD_DB_URL.
  */
 function pushLatest() {
   syncQueue = syncQueue.then(async () => {
     if (!mem || !dirty) return mem;
 
     writeAtomic(getDbPath(), mem);
+
+    if (isLocalOnly()) {
+      dirty = false;
+      return mem;
+    }
+
+    const fsDoc = getFirestoreDoc();
+    if (fsDoc) {
+      try {
+        await fsDoc.set(JSON.parse(JSON.stringify(mem)));
+        dirty = false;
+        return mem;
+      } catch (err) {
+        console.error('[DB] Firestore push failed:', err.message);
+      }
+    }
 
     const cloudUrl = getCloudUrl();
     if (!cloudUrl) {
@@ -287,7 +334,7 @@ function saveData(data) {
   dirty = true;
   try {
     writeAtomic(getDbPath(), mem);
-    if (!getCloudUrl()) {
+    if (!hasRemotePersistence()) {
       dirty = false;
     }
   } catch (err) {

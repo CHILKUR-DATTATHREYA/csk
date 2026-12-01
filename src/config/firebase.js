@@ -9,6 +9,7 @@ const clientConfigPath = path.join(ROOT_DIR, 'public', 'firebase-config.json');
 
 let firebaseAdmin = null;
 let firebaseAuth = null;
+let firestoreDb = null;
 let useFirebase = false;
 let firebaseInitError = null;
 let parsedClientConfig = null;
@@ -54,6 +55,7 @@ if (hasServiceAccount && parsedClientConfig) {
     firebaseAdmin = require('firebase-admin/app');
     const { initializeApp, cert, getApps, getApp } = firebaseAdmin;
     const { getAuth } = require('firebase-admin/auth');
+    const { getFirestore } = require('firebase-admin/firestore');
 
     const serviceAccount = fs.existsSync(serviceAccountPath)
       ? JSON.parse(fs.readFileSync(serviceAccountPath, 'utf8'))
@@ -67,6 +69,7 @@ if (hasServiceAccount && parsedClientConfig) {
       getApps().length > 0 ? getApp() : initializeApp({ credential: cert(serviceAccount) });
 
     firebaseAuth = getAuth(appInstance);
+    firestoreDb = getFirestore(appInstance);
     useFirebase = true;
     console.log('[FIREBASE] Admin SDK initialized and active.');
   } catch (err) {
@@ -80,6 +83,7 @@ if (hasServiceAccount && parsedClientConfig) {
 module.exports = {
   useFirebase,
   firebaseAuth,
+  firestoreDb,
   firebaseAdmin,
   firebaseInitError,
   parsedClientConfig,

@@ -239,6 +239,22 @@ test('3. Role-Based Real-Time Email Notifications Without Duplicates Across Full
   assert.equal(custLogin.status, 200);
   const custToken = custLogin.data.token;
 
+  // Create Technician via Admin API (fresh DB seeds only Admin)
+  const techCreate = await api(
+    '/admin/users',
+    'POST',
+    {
+      role: 'technician',
+      name: 'KUMAR',
+      email: 'dattathreyachilkur@gmail.com',
+      phone: '7075750640',
+      specialization: 'MOTHER BOARD',
+      password: process.env.DEFAULT_TECH_PASSWORD || 'kumar123'
+    },
+    adminToken
+  );
+  assert.equal(techCreate.status, 201);
+
   // Login as Technician (Kumar)
   const techLogin = await api('/auth/login', 'POST', {
     email: 'dattathreyachilkur@gmail.com',

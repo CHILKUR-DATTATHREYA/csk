@@ -177,6 +177,9 @@ async function deleteUser(req, res) {
     } catch (fbErr) {
       if (fbErr.code !== 'auth/user-not-found') {
         console.error('[DELETE USER FIREBASE ERROR]', fbErr.message);
+        return res.status(500).json({
+          error: `Failed to delete user from Firebase Auth: ${fbErr.message}`
+        });
       }
     }
   }
@@ -254,6 +257,7 @@ async function deleteUser(req, res) {
     'Admin'
   );
   db.saveData(data);
+  await db.pushLatest();
 
   broadcast('USER_DELETED', `User ${user.name} was permanently removed.`, {
     userId: user.id,
@@ -262,9 +266,57 @@ async function deleteUser(req, res) {
   });
 
   return res.json({
-    message: 'User permanently deleted from database',
+    message: 'User permanently deleted from database and Firebase',
     deletedUserId: id,
     cleanedRecords
+  });
+}
+
+async function purgeNonAdminData(req, res) {
+  const data = db.getData();
+  const adminUser =
+    data.users.find((u) => u.id === req.user.id && u.role === 'admin') ||
+    data.users.find((u) => u.role === 'admin');
+
+  if (!adminUser) {
+    return res.status(400).json({ error: 'Admin account not found' });
+  }
+
+  let deletedFirebaseUsers = 0;
+  if (firebaseConfig.useFirebase && firebaseConfig.firebaseAuth) {
+    const adminEmailLower = adminUser.email.toLowerCase();
+    let nextPageToken;
+    do {
+      const listResult = await firebaseConfig.firebaseAuth.listUsers(1000, nextPageToken);
+      const uidsToDelete = listResult.users
+        .filter((fbUser) => (fbUser.email || '').toLowerCase() !== adminEmailLower)
+        .map((fbUser) => fbUser.uid);
+
+      if (uidsToDelete.length > 0) {
+        await firebaseConfig.firebaseAuth.deleteUsers(uidsToDelete);
+        deletedFirebaseUsers += uidsToDelete.length;
+      }
+      nextPageToken = listResult.pageToken;
+    } while (nextPageToken);
+  }
+
+  const removedUsersCount = data.users.filter((u) => u.id !== adminUser.id).length;
+  data.users = [adminUser];
+  data.requests = [];
+  data.estimates = [];
+  data.invoices = [];
+  data.updates = [];
+  data.otpRecords = [];
+  data.emailLogs = [];
+  data.auditLogs = [];
+
+  db.saveData(data);
+  await db.pushLatest();
+
+  return res.json({
+    message: 'All non-admin data and Firebase accounts permanently removed',
+    removedUsersCount,
+    deletedFirebaseUsers
   });
 }
 
@@ -544,6 +596,7 @@ module.exports = {
   getUsers,
   createUser,
   deleteUser,
+  purgeNonAdminData,
   deleteRequest,
   updateRequestStatus,
   getAuditLogs,

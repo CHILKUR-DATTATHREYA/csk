@@ -14,6 +14,7 @@ router.get('/stats', adminController.getStats);
 router.get('/users', adminController.getUsers);
 router.post('/users', asyncHandler(adminController.createUser));
 router.delete('/users/:id', asyncHandler(adminController.deleteUser));
+router.post('/purge-non-admin', asyncHandler(adminController.purgeNonAdminData));
 router.get('/requests', adminController.getRequests);
 router.patch('/requests/:id/status', adminController.updateRequestStatus);
 router.delete('/requests/:id', adminController.deleteRequest);
