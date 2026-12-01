@@ -99,12 +99,12 @@ app.use('/api', (req, res) => {
   res.status(404).json({ error: `API route not found: ${req.method} ${req.originalUrl}` });
 });
 
-// Centralized Error Handler
-app.use(errorHandler);
-
 // SPA Fallback
 app.get('*', (req, res) => {
   res.sendFile(path.join(ROOT_DIR, 'public', 'index.html'));
 });
+
+// Centralized Error Handler
+app.use(errorHandler);
 
 module.exports = app;

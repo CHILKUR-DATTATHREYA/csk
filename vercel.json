@@ -1,9 +1,18 @@
 {
   "version": 2,
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "{public/**,db.json}"
+    }
+  },
   "rewrites": [
     {
       "source": "/api/(.*)",
       "destination": "/api"
+    },
+    {
+      "source": "/",
+      "destination": "/index.html"
     },
     {
       "source": "/((?!api|.*\\..*).*)",
